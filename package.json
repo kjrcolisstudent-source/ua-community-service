@@ -1,0 +1,64 @@
+{
+  "name": "ua-volunteer-system",
+  "version": "1.0.0",
+  "description": "Campus Volunteer Matching and Community Service Management System - University of the Assumption",
+  "main": "main.js",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "server": "node backend/server.js",
+    "build": "cd frontend && npm.cmd run build",
+    "dist": "electron-builder --win"
+  },
+  "keywords": [
+    "university-of-the-assumption",
+    "volunteer-management",
+    "aes-256-gcm",
+    "qr-code",
+    "certificates"
+  ],
+  "author": "Antigravity Senior Full-Stack Engineer",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.8",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "pdfkit": "^0.20.2",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "electron": "^35.7.5",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "ph.edu.ua.volunteer",
+    "productName": "UA Volunteer System",
+    "icon": "backend/assets/ua-logo.png",
+    "asar": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "backend/**/*",
+      "frontend/dist/**/*",
+      "package.json",
+      "node_modules/**/*",
+      "!**/*.db",
+      "!**/*.db-*"
+    ],
+    "win": {
+      "icon": "backend/assets/ua-logo.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}
