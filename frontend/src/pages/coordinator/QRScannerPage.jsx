@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../../api/client';
-import { Html5Qrcode } from 'html5-qrcode';
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { 
   ScanLine, 
   Camera, 
@@ -15,7 +15,8 @@ import {
   MapPin, 
   Zap,
   Play,
-  Square
+  Square,
+  Upload
 } from 'lucide-react';
 
 export function QRScannerPage() {
@@ -26,6 +27,9 @@ export function QRScannerPage() {
   const [scanResult, setScanResult] = useState(null);
   const [recentScans, setRecentScans] = useState([]);
   const html5QrCodeRef = useRef(null);
+  const processingRef = useRef(false);
+  const lastScanRef = useRef({ text: '', time: 0 });
+  const fileInputRef = useRef(null);
 
   // Initialize or stop camera scanner
   const startCamera = async () => {
@@ -34,22 +38,53 @@ export function QRScannerPage() {
 
     try {
       if (!html5QrCodeRef.current) {
-        html5QrCodeRef.current = new Html5Qrcode("qr-reader");
+        html5QrCodeRef.current = new Html5Qrcode("qr-reader", {
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+          verbose: false
+        });
       }
 
-      const qrCodeSuccessCallback = (decodedText, decodedResult) => {
-        handleProcessScan(decodedText);
+      const qrCodeSuccessCallback = (decodedText) => {
+        handleProcessScan(decodedText, true);
       };
 
-      const config = { fps: 10, qrbox: { width: 250, height: 250 } };
-      await html5QrCodeRef.current.start(
-        { facingMode: "environment" },
-        config,
-        qrCodeSuccessCallback
-      );
+      const config = {
+        fps: 10,
+        qrbox: (viewfinderWidth, viewfinderHeight) => {
+          const size = Math.max(180, Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.78));
+          return { width: size, height: size };
+        }
+      };
+
+      try {
+        await html5QrCodeRef.current.start(
+          { facingMode: "environment" },
+          config,
+          qrCodeSuccessCallback,
+          () => {}
+        );
+      } catch (envErr) {
+        // Fallback for laptop/desktop webcams where facingMode: environment fails
+        const cameras = await Html5Qrcode.getCameras();
+        if (cameras && cameras.length > 0) {
+          await html5QrCodeRef.current.start(
+            cameras[0].id,
+            config,
+            qrCodeSuccessCallback,
+            () => {}
+          );
+        } else {
+          await html5QrCodeRef.current.start(
+            { facingMode: "user" },
+            config,
+            qrCodeSuccessCallback,
+            () => {}
+          );
+        }
+      }
     } catch (err) {
       console.warn('Camera start error:', err);
-      setCameraError('Camera access unavailable or permission denied. You can use the instant Manual Code / Test Scan input below.');
+      setCameraError('Camera access unavailable or permission denied. You can upload a QR image or use Manual Token Entry below.');
       setIsScanning(false);
     }
   };
@@ -73,9 +108,20 @@ export function QRScannerPage() {
     };
   }, []);
 
-  const handleProcessScan = async (codeString) => {
-    if (!codeString || processing) return;
+  const handleProcessScan = async (codeString, fromCamera = false) => {
+    if (!codeString || processingRef.current) return;
 
+    // Prevent rapid duplicate frame reads from overwriting the verified result
+    if (
+      fromCamera &&
+      lastScanRef.current.text === codeString &&
+      Date.now() - lastScanRef.current.time < 4000
+    ) {
+      return;
+    }
+
+    processingRef.current = true;
+    lastScanRef.current = { text: codeString, time: Date.now() };
     setProcessing(true);
     setScanResult(null);
 
@@ -92,6 +138,7 @@ export function QRScannerPage() {
         error: err.message || 'Verification Failed: Unrecognized or invalid QR code.'
       });
     } finally {
+      processingRef.current = false;
       setProcessing(false);
     }
   };
@@ -99,7 +146,32 @@ export function QRScannerPage() {
   const handleManualSubmit = (e) => {
     e.preventDefault();
     if (manualCode.trim()) {
-      handleProcessScan(manualCode.trim());
+      handleProcessScan(manualCode.trim(), false);
+    }
+  };
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      if (isScanning) {
+        await stopCamera();
+      }
+      setCameraError('');
+      const fileScanner = new Html5Qrcode("qr-file-reader", {
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        verbose: false
+      });
+      const decodedText = await fileScanner.scanFile(file, false);
+      fileScanner.clear();
+      await handleProcessScan(decodedText, false);
+    } catch (err) {
+      setScanResult({
+        success: false,
+        error: 'Could not detect a valid QR code in that image. Try cropping closer to the QR code or pasting the UA-TKN code below.'
+      });
     }
   };
 
@@ -118,7 +190,23 @@ export function QRScannerPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleImageUpload}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-200 transition flex items-center gap-1.5"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Scan QR Image</span>
+          </button>
+
           {!isScanning ? (
             <button
               onClick={startCamera}
@@ -138,6 +226,8 @@ export function QRScannerPage() {
           )}
         </div>
       </div>
+
+      <div id="qr-file-reader" className="hidden" />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         

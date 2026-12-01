@@ -9,7 +9,9 @@ import {
   MapPin, 
   Calendar, 
   Sparkles,
-  AlertCircle
+  AlertCircle,
+  Copy,
+  Check
 } from 'lucide-react';
 
 export function AttendanceQRModal({ activity, onClose }) {
@@ -17,6 +19,7 @@ export function AttendanceQRModal({ activity, onClose }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [copiedToken, setCopiedToken] = useState(false);
 
   // Support both activity objects and application objects (which store activity_id)
   const targetActivityId = activity?.activity_id || activity?.id;
@@ -114,8 +117,21 @@ export function AttendanceQRModal({ activity, onClose }) {
                   alt="Volunteer Attendance QR" 
                   className="w-56 h-56 mx-auto rounded-lg object-contain"
                 />
-                <div className="mt-2 text-[10px] font-mono text-slate-400">
-                  {qrData.tokenId}
+                <div className="mt-2 flex items-center justify-center gap-1.5 text-[10px] font-mono text-slate-500">
+                  <span>{qrData.tokenId}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(qrData.tokenId);
+                      setCopiedToken(true);
+                      setTimeout(() => setCopiedToken(false), 2000);
+                    }}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-blue-700 font-sans font-semibold transition"
+                    title="Copy Token ID"
+                  >
+                    {copiedToken ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedToken ? 'Copied' : 'Copy'}</span>
+                  </button>
                 </div>
               </div>
 

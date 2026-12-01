@@ -66,17 +66,15 @@ export async function generateStudentAttendanceQR(studentId, activityId) {
   `).run(tokenId, studentId, actualActivityId, encryptedPayload, ivHex, authTagHex, expiresAt);
 
   // 6. Generate QR Code image as base64 Data URL
-  // Payload encoded inside the QR code is the encrypted payload bundle
-  // (or a standard JSON containing { token: tokenId, payload: encryptedPayload })
+  // Keep QR payload compact (token ID only; full AES-256-GCM bundle stays verified server-side)
   const qrDataString = JSON.stringify({
     system: 'UA-VCS',
-    token: tokenId,
-    encrypted: encryptedPayload
+    token: tokenId
   });
 
   const qrDataUrl = await QRCode.toDataURL(qrDataString, {
-    errorCorrectionLevel: 'H',
-    margin: 2,
+    errorCorrectionLevel: 'M',
+    margin: 4,
     width: 320,
     color: {
       dark: '#0B2545', // Assumption Blue
@@ -162,7 +160,8 @@ export function processCoordinatorQRScan(coordinatorId, scanInput) {
       success: false,
       isDuplicate: true,
       message: 'Duplicate Scan Warning: Volunteer attendance has already been verified and recorded.',
-      attendance: existingAtt
+      attendance: existingAtt,
+      student: existingAtt ? { full_name: existingAtt.full_name } : null
     };
   }
 
