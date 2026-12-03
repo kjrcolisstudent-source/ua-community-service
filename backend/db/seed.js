@@ -37,6 +37,26 @@ export async function seedDatabase() {
     console.warn('Demo purge check note:', err.message);
   }
 
+  // Remove deprecated 'School Assistance Program' category from existing databases
+  try {
+    const schoolCat = db.prepare(`SELECT id FROM categories WHERE name = 'School Assistance Program'`).get();
+    if (schoolCat) {
+      const fallbackCat =
+        db.prepare(`SELECT id, name FROM categories WHERE name = 'Community Outreach'`).get() ||
+        db.prepare(`SELECT id, name FROM categories WHERE name != 'School Assistance Program' LIMIT 1`).get();
+      if (fallbackCat) {
+        db.prepare(`
+          UPDATE activities
+          SET category_id = ?, category_name = ?
+          WHERE category_id = ? OR category_name = 'School Assistance Program'
+        `).run(fallbackCat.id, fallbackCat.name, schoolCat.id);
+      }
+      db.prepare(`DELETE FROM categories WHERE id = ?`).run(schoolCat.id);
+    }
+  } catch (err) {
+    console.warn('Category cleanup note:', err.message);
+  }
+
   const userCount = db.prepare(`SELECT COUNT(*) as count FROM users`).get().count;
   if (userCount > 0) {
     return; // Already initialized
@@ -50,7 +70,6 @@ export async function seedDatabase() {
     { name: 'Community Outreach', icon: 'Users', color: '#2563EB', desc: 'Direct engagement, feeding programs, and family support initiatives in Pampanga.' },
     { name: 'Disaster Relief Activities', icon: 'ShieldAlert', color: '#D97706', desc: 'Rapid emergency response, donation triage, and relief goods packing.' },
     { name: 'Tree Planting', icon: 'Trees', color: '#16A34A', desc: 'Environmental conservation and watershed reforestation projects.' },
-    { name: 'School Assistance Program', icon: 'GraduationCap', color: '#9333EA', desc: 'Tutoring, literacy programs, and classroom repair in public schools.' },
     { name: 'Campus Clean-Up', icon: 'Sparkles', color: '#0891B2', desc: 'Waste segregation, campus beautification, and recycling campaigns at UA.' },
     { name: 'Donation Drive', icon: 'Gift', color: '#EA580C', desc: 'Collection, sorting, and inventory of clothes, books, and disaster essentials.' }
   ];
@@ -109,6 +128,8 @@ export async function seedDatabase() {
   );
   const coordId = 2;
 
+  const getCategoryId = (name) => db.prepare(`SELECT id FROM categories WHERE name = ?`).get(name)?.id;
+
   // 4. Initial Active Outreach Initiatives (Ready for student applications, 0 assigned)
   db.prepare(`
     INSERT INTO activities (
@@ -116,11 +137,12 @@ export async function seedDatabase() {
       date, start_time, end_time, service_hours, location,
       volunteers_required, volunteers_assigned, application_deadline,
       required_skills, required_tasks, coordinator_id, coordinator_name, status
-    ) VALUES (?, ?, ?, 1, 'Medical Mission', '2026-11-20', '07:30', '13:30', 6.0, ?, 20, 0, '2026-11-19 17:00', ?, ?, ?, 'Prof. Maria Teresa Guinto', 'Published')
+    ) VALUES (?, ?, ?, ?, 'Medical Mission', '2026-11-20', '07:30', '13:30', 6.0, ?, 20, 0, '2026-11-19 17:00', ?, ?, ?, 'Prof. Maria Teresa Guinto', 'Published')
   `).run(
     'ACT-UA-2026-001',
     'Oplan Lingap Kalusugan: Barangay San Jose Medical Mission',
     'Community outreach providing free medical consultations, vital signs triage, and prescription dispensing for local residents in Pampanga.',
+    getCategoryId('Medical Mission'),
     'Brgy. San Jose Covered Court, City of San Fernando, Pampanga',
     JSON.stringify(['First Aid & Emergency Response', 'Communication & Public Speaking', 'Organization & Logistics']),
     JSON.stringify(['Triage & Vital Signs Assistance', 'Patient Queue Flow Management', 'Medicine Pack Dispensing', 'Volunteer Registration Desk']),
@@ -133,11 +155,12 @@ export async function seedDatabase() {
       date, start_time, end_time, service_hours, location,
       volunteers_required, volunteers_assigned, application_deadline,
       required_skills, required_tasks, coordinator_id, coordinator_name, status
-    ) VALUES (?, ?, ?, 4, 'Tree Planting', '2026-11-25', '06:00', '12:00', 6.0, ?, 25, 0, '2026-11-24 12:00', ?, ?, ?, 'Prof. Maria Teresa Guinto', 'Published')
+    ) VALUES (?, ?, ?, ?, 'Tree Planting', '2026-11-25', '06:00', '12:00', 6.0, ?, 25, 0, '2026-11-24 12:00', ?, ?, ?, 'Prof. Maria Teresa Guinto', 'Published')
   `).run(
     'ACT-UA-2026-002',
     'UA Greener Future: Mt. Arayat Reforestation & Watershed Protection',
     'Environmental conservation initiative planting 500 native saplings in partnership with DENR to restore critical watershed vegetation around Mt. Arayat.',
+    getCategoryId('Tree Planting'),
     'Mt. Arayat National Park Foothills, Arayat, Pampanga',
     JSON.stringify(['Heavy Lifting & Physical Labor', 'Organization & Logistics']),
     JSON.stringify(['Seedling Transport & Hauling', 'Digging & Planting Operations', 'Soil Conditioning & Mulching']),
@@ -150,11 +173,12 @@ export async function seedDatabase() {
       date, start_time, end_time, service_hours, location,
       volunteers_required, volunteers_assigned, application_deadline,
       required_skills, required_tasks, coordinator_id, coordinator_name, status
-    ) VALUES (?, ?, ?, 5, 'School Assistance Program', '2026-12-02', '08:00', '12:00', 4.0, ?, 15, 0, '2026-12-01 17:00', ?, ?, ?, 'Prof. Maria Teresa Guinto', 'Published')
+    ) VALUES (?, ?, ?, ?, 'Community Outreach', '2026-12-02', '08:00', '12:00', 4.0, ?, 15, 0, '2026-12-01 17:00', ?, ?, ?, 'Prof. Maria Teresa Guinto', 'Published')
   `).run(
     'ACT-UA-2026-003',
     'Assumption Dunong Eskwela: Grade School Literacy & Reading Camp',
     'Peer tutoring, reading comprehension exercises, and creative storytelling sessions for elementary school pupils.',
+    getCategoryId('Community Outreach'),
     'Dolores Elementary School, City of San Fernando, Pampanga',
     JSON.stringify(['Teaching & Mentoring', 'Communication & Public Speaking', 'Empathy & Counseling']),
     JSON.stringify(['Interactive Storytelling Group Lead', 'Reading Comprehension Worksheets', 'Educational Games Facilitator']),
@@ -167,11 +191,12 @@ export async function seedDatabase() {
       date, start_time, end_time, service_hours, location,
       volunteers_required, volunteers_assigned, application_deadline,
       required_skills, required_tasks, coordinator_id, coordinator_name, status
-    ) VALUES (?, ?, ?, 6, 'Campus Clean-Up', '2026-12-05', '13:00', '17:00', 4.0, ?, 20, 0, '2026-12-04 15:00', ?, ?, ?, 'Prof. Maria Teresa Guinto', 'Published')
+    ) VALUES (?, ?, ?, ?, 'Campus Clean-Up', '2026-12-05', '13:00', '17:00', 4.0, ?, 20, 0, '2026-12-04 15:00', ?, ?, ?, 'Prof. Maria Teresa Guinto', 'Published')
   `).run(
     'ACT-UA-2026-004',
     'Clean Campus, Green Assumption: Midterm Solid Waste Audit & Clean-Up',
     'Campus-wide sustainability drive categorizing recyclable plastics and conducting e-waste collection across university buildings.',
+    getCategoryId('Campus Clean-Up'),
     'UA Main Quadrangle & Student Center, University of the Assumption',
     JSON.stringify(['Communication & Public Speaking', 'Organization & Logistics']),
     JSON.stringify(['Waste Classification Station', 'Information Desk & Flier Distribution', 'Collection Bin Inventory']),
