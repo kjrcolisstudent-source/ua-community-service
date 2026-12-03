@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
 import confetti from 'canvas-confetti';
-import { SignaturePad } from '../../components/SignaturePad';
 import { 
   Star, 
   Award, 
@@ -11,8 +10,7 @@ import {
   User, 
   Calendar, 
   RefreshCw,
-  AlertCircle,
-  FileSignature
+  AlertCircle
 } from 'lucide-react';
 
 export function EvaluationPage({ defaultStudentId = null, defaultActivityId = null, onOpenCertificate }) {
@@ -30,12 +28,6 @@ export function EvaluationPage({ defaultStudentId = null, defaultActivityId = nu
 
   const [commendations, setCommendations] = useState('');
   const [areasForImprovement, setAreasForImprovement] = useState('');
-
-  // Digital Signatures & Signatory Names
-  const [coordinatorSignature, setCoordinatorSignature] = useState('');
-  const [directorSignature, setDirectorSignature] = useState('');
-  const [coordinatorName, setCoordinatorName] = useState('Prof. Maria Teresa Guinto');
-  const [directorName, setDirectorName] = useState('Dr. Carmen S. Mercado');
 
   const [submitting, setSubmitting] = useState(false);
   const [submittedRating, setSubmittedRating] = useState(null);
@@ -89,10 +81,6 @@ export function EvaluationPage({ defaultStudentId = null, defaultActivityId = nu
           setConduct(existing.conduct_rating || 5.0);
           setCommendations(existing.commendations || '');
           setAreasForImprovement(existing.areas_for_improvement || '');
-          if (existing.coordinator_signature) setCoordinatorSignature(existing.coordinator_signature);
-          if (existing.director_signature) setDirectorSignature(existing.director_signature);
-          if (existing.coordinator_name_override) setCoordinatorName(existing.coordinator_name_override);
-          if (existing.director_name_override) setDirectorName(existing.director_name_override);
           setSubmittedRating(existing.overall_rating);
         }
       } catch (e) {
@@ -119,11 +107,7 @@ export function EvaluationPage({ defaultStudentId = null, defaultActivityId = nu
         task_quality_rating: taskQuality,
         conduct_rating: conduct,
         commendations,
-        areas_for_improvement: areasForImprovement,
-        coordinator_signature: coordinatorSignature,
-        director_signature: directorSignature,
-        coordinator_name_override: coordinatorName,
-        director_name_override: directorName
+        areas_for_improvement: areasForImprovement
       });
 
       setSubmittedRating(res.overall_rating);
@@ -292,43 +276,6 @@ export function EvaluationPage({ defaultStudentId = null, defaultActivityId = nu
                 onChange={(e) => setAreasForImprovement(e.target.value)}
                 placeholder="Recommendations for future volunteering skills development..."
                 className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-ua-navy focus:bg-white transition"
-              />
-            </div>
-          </div>
-
-          {/* Digital Signatures Section */}
-          <div className="pt-4 border-t border-slate-100 space-y-3">
-            <div className="flex items-center gap-2">
-              <FileSignature className="w-4 h-4 text-ua-blue" />
-              <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700">
-                Official Digital Signatures for Certificate
-              </h4>
-            </div>
-            <p className="text-[11px] text-slate-500">
-              The Coordinator and Director can sign digitally below (or use Auto-Sign). Signatures will be directly embedded into the volunteer's issued PDF Certificate of Commendation.
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-              {/* Coordinator Signature */}
-              <SignaturePad
-                label="Volunteer Coordinator Signature"
-                title="Activity Lead & Evaluator"
-                defaultName="Prof. Maria Teresa Guinto"
-                name={coordinatorName}
-                onNameChange={setCoordinatorName}
-                value={coordinatorSignature}
-                onChange={setCoordinatorSignature}
-              />
-
-              {/* Director Signature */}
-              <SignaturePad
-                label="CEVSO Director Signature"
-                title="Community Extension & Volunteer Services Office"
-                defaultName="Dr. Carmen S. Mercado"
-                name={directorName}
-                onNameChange={setDirectorName}
-                value={directorSignature}
-                onChange={setDirectorSignature}
               />
             </div>
           </div>
