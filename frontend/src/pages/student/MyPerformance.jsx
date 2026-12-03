@@ -98,7 +98,7 @@ export function MyPerformance() {
             <div className="md:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm space-y-4">
               <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-ua-blue" />
-                <span>Core Competencies Rubric Breakdown</span>
+                <span>Performance Rubric Breakdown</span>
               </h3>
 
               <div className="space-y-3">

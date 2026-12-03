@@ -19,7 +19,6 @@ export function ActivityManagement() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [categories, setCategories] = useState([]);
-  const [masterSkills, setMasterSkills] = useState([]);
 
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -36,7 +35,6 @@ export function ActivityManagement() {
   const [location, setLocation] = useState('');
   const [volunteersRequired, setVolunteersRequired] = useState(15);
   const [applicationDeadline, setApplicationDeadline] = useState('');
-  const [selectedSkills, setSelectedSkills] = useState([]);
   const [tasksInput, setTasksInput] = useState('');
   const [status, setStatus] = useState('Published');
   const [submitting, setSubmitting] = useState(false);
@@ -58,7 +56,6 @@ export function ActivityManagement() {
       try {
         const master = await api.getMasterData();
         setCategories(master.categories || []);
-        setMasterSkills(master.skills?.map(s => s.name) || []);
       } catch (e) {
         console.error(e);
       }
@@ -79,7 +76,6 @@ export function ActivityManagement() {
     setLocation('University of the Assumption, Pampanga');
     setVolunteersRequired(15);
     setApplicationDeadline(new Date().toISOString().split('T')[0]);
-    setSelectedSkills([]);
     setTasksInput('Volunteer Registration Desk\nLogistics & Supply Packing\nTriage Assistance');
     setStatus('Published');
     setModalOpen(true);
@@ -97,7 +93,6 @@ export function ActivityManagement() {
     setLocation(act.location);
     setVolunteersRequired(act.volunteers_required);
     setApplicationDeadline(act.application_deadline);
-    setSelectedSkills(act.required_skills || []);
     setTasksInput((act.required_tasks || []).join('\n'));
     setStatus(act.status);
     setModalOpen(true);
@@ -123,7 +118,7 @@ export function ActivityManagement() {
       location,
       volunteers_required: parseInt(volunteersRequired) || 10,
       application_deadline: applicationDeadline,
-      required_skills: selectedSkills,
+      required_skills: [],
       required_tasks: tasksArray,
       status
     };
@@ -153,14 +148,6 @@ export function ActivityManagement() {
     }
   };
 
-  const toggleSkill = (skill) => {
-    if (selectedSkills.includes(skill)) {
-      setSelectedSkills(selectedSkills.filter(s => s !== skill));
-    } else {
-      setSelectedSkills([...selectedSkills, skill]);
-    }
-  };
-
   const filtered = activities.filter(a => 
     a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     a.category_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -175,7 +162,7 @@ export function ActivityManagement() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Volunteer Activity Management</h1>
           <p className="text-xs text-slate-500">
-            Publish community outreach events, set capacity thresholds, define competencies, and assign coordinators.
+            Publish community outreach events, set capacity thresholds, and assign coordinators.
           </p>
         </div>
 
@@ -486,32 +473,6 @@ export function ActivityManagement() {
                     placeholder="Triage Desk Assistance&#10;Patient Queue Flow&#10;Medicine Pack Dispensing"
                     className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px] focus:ring-2 focus:ring-ua-navy focus:bg-white"
                   />
-                </div>
-
-                {/* Required Skills Selection */}
-                <div className="sm:col-span-2 space-y-2">
-                  <label className="block font-bold text-slate-700">
-                    Required Competencies (Used for Student Matching Algorithm)
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {masterSkills.map((sk) => {
-                      const isSel = selectedSkills.includes(sk);
-                      return (
-                        <button
-                          type="button"
-                          key={sk}
-                          onClick={() => toggleSkill(sk)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
-                            isSel
-                              ? 'bg-ua-blue text-white font-semibold'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                          }`}
-                        >
-                          {sk}
-                        </button>
-                      );
-                    })}
-                  </div>
                 </div>
 
               </div>

@@ -20,10 +20,8 @@ export function ProfilePage() {
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [courseSection, setCourseSection] = useState(user?.course_section || '');
   const [contactNumber, setContactNumber] = useState(user?.contact_number || '');
-  const [skills, setSkills] = useState(user?.skills || []);
   const [interests, setInterests] = useState(user?.interests || []);
 
-  const [masterSkills, setMasterSkills] = useState([]);
   const [masterCategories, setMasterCategories] = useState([]);
 
   // Password state
@@ -40,7 +38,6 @@ export function ProfilePage() {
     async function loadMaster() {
       try {
         const res = await api.getMasterData();
-        setMasterSkills(res.skills?.map(s => s.name) || []);
         setMasterCategories(res.categories?.map(c => c.name) || []);
       } catch (e) {
         console.error(e);
@@ -59,7 +56,7 @@ export function ProfilePage() {
         full_name: fullName,
         course_section: courseSection,
         contact_number: contactNumber,
-        skills,
+        skills: user?.skills || [],
         interests
       });
 
@@ -67,7 +64,6 @@ export function ProfilePage() {
         full_name: fullName,
         course_section: courseSection,
         contact_number: contactNumber,
-        skills,
         interests
       });
 
@@ -102,14 +98,6 @@ export function ProfilePage() {
     }
   };
 
-  const toggleSkill = (skill) => {
-    if (skills.includes(skill)) {
-      setSkills(skills.filter(s => s !== skill));
-    } else {
-      setSkills([...skills, skill]);
-    }
-  };
-
   const toggleInterest = (interest) => {
     if (interests.includes(interest)) {
       setInterests(interests.filter(i => i !== interest));
@@ -123,9 +111,9 @@ export function ProfilePage() {
       
       {/* Header */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
-        <h1 className="text-xl font-bold text-slate-900">Volunteer Profile & Competencies</h1>
+        <h1 className="text-xl font-bold text-slate-900">Volunteer Profile</h1>
         <p className="text-xs text-slate-500">
-          Update your contact details, course information, and skill tags to fine-tune activity matching recommendations.
+          Update your contact details, course information, and community service interests.
         </p>
       </div>
 
@@ -209,40 +197,6 @@ export function ProfilePage() {
             </p>
           </div>
 
-        </div>
-
-        {/* Skills Selector */}
-        <div className="space-y-2 pt-2 border-t border-slate-100">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-500" />
-            <label className="block text-xs font-bold text-slate-800">
-              My Declared Skills (Used for Activity Recommendations)
-            </label>
-          </div>
-          <p className="text-xs text-slate-500">
-            Click to toggle skills you possess. The matching algorithm prioritizes activities requiring these competencies.
-          </p>
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            {masterSkills.map((skill) => {
-              const isSelected = skills.includes(skill);
-              return (
-                <button
-                  type="button"
-                  key={skill}
-                  onClick={() => toggleSkill(skill)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium transition flex items-center gap-1.5 ${
-                    isSelected
-                      ? 'bg-ua-blue text-white shadow-sm font-semibold'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />}
-                  <span>{skill}</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {/* Interests Selector */}

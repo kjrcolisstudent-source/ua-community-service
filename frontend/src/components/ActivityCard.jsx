@@ -105,31 +105,6 @@ export function ActivityCard({ activity, onApply, onViewQR, isStudent = false })
             </ul>
           </div>
         )}
-
-        {/* Required Skills Chips */}
-        {activity.required_skills && activity.required_skills.length > 0 && (
-          <div className="mt-4 pt-3 border-t border-slate-100">
-            <div className="text-[10px] uppercase font-bold text-slate-400 mb-1.5">Required Competencies</div>
-            <div className="flex flex-wrap gap-1.5">
-              {activity.required_skills.map((skill, i) => {
-                const isMatched = activity.matchedSkills?.includes(skill);
-                return (
-                  <span
-                    key={i}
-                    className={`text-[11px] px-2 py-0.5 rounded-md font-medium flex items-center gap-1 ${
-                      isMatched
-                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {isMatched && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
-                    {skill}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Bottom Footer & Actions */}

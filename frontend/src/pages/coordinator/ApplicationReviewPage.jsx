@@ -106,7 +106,7 @@ export function ApplicationReviewPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Volunteer Application Review & Task Assignment</h1>
           <p className="text-xs text-slate-500">
-            Review applicant competencies, allocate activity capacity slots atomically, and assign specific venue tasks.
+            Review applicants, allocate activity capacity slots atomically, and assign specific venue tasks.
           </p>
         </div>
 
@@ -195,16 +195,6 @@ export function ApplicationReviewPage() {
                     }`}>
                       {app.status}
                     </span>
-                  </div>
-
-                  {/* Student Skills Chips */}
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="text-slate-400 font-medium">Declared Skills:</span>
-                    {app.skills?.map((s, idx) => (
-                      <span key={idx} className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium">
-                        {s}
-                      </span>
-                    ))}
                   </div>
 
                   {/* Statement of Interest */}

@@ -61,10 +61,8 @@ function LandingPortal({ onOpenVerifyModal }) {
   const [regPassword, setRegPassword] = useState('');
   const [courseSection, setCourseSection] = useState('');
   const [contactNumber, setContactNumber] = useState('');
-  const [selectedSkills, setSelectedSkills] = useState([]);
   const [selectedInterests, setSelectedInterests] = useState([]);
 
-  const [masterSkills, setMasterSkills] = useState([]);
   const [masterCategories, setMasterCategories] = useState([]);
 
   const [loading, setLoading] = useState(false);
@@ -74,7 +72,6 @@ function LandingPortal({ onOpenVerifyModal }) {
     async function fetchMaster() {
       try {
         const res = await api.getMasterData();
-        setMasterSkills(res.skills?.map(s => s.name) || []);
         setMasterCategories(res.categories?.map(c => c.name) || []);
       } catch (e) {
         console.error('Failed to load master metadata:', e);
@@ -116,21 +113,13 @@ function LandingPortal({ onOpenVerifyModal }) {
         password: regPassword,
         course_section: courseSection.trim(),
         contact_number: contactNumber.trim(),
-        skills: selectedSkills,
+        skills: [],
         interests: selectedInterests
       });
     } catch (err) {
       setError(err.message || 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const toggleSkill = (skill) => {
-    if (selectedSkills.includes(skill)) {
-      setSelectedSkills(selectedSkills.filter(s => s !== skill));
-    } else {
-      setSelectedSkills([...selectedSkills, skill]);
     }
   };
 
@@ -364,28 +353,6 @@ function LandingPortal({ onOpenVerifyModal }) {
                 />
               </div>
 
-              {/* Skills Picker */}
-              <div className="space-y-1.5 pt-1">
-                <label className="block text-xs font-bold text-slate-700">Your Volunteer Skills</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {masterSkills.map((sk) => {
-                    const isSel = selectedSkills.includes(sk);
-                    return (
-                      <button
-                        type="button"
-                        key={sk}
-                        onClick={() => toggleSkill(sk)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-medium transition ${
-                          isSel ? 'bg-ua-blue text-white font-semibold shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        {sk}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               {/* Interests Picker */}
               <div className="space-y-1.5 pt-1">
                 <label className="block text-xs font-bold text-slate-700">Outreach Interests</label>
@@ -441,9 +408,9 @@ function LandingPortal({ onOpenVerifyModal }) {
           <div className="w-12 h-12 bg-blue-50 text-ua-blue rounded-2xl flex items-center justify-center mx-auto shadow-inner">
             <Compass className="w-6 h-6 text-ua-blue" />
           </div>
-          <h3 className="font-bold text-sm text-slate-900">Skills-Based Matching</h3>
+          <h3 className="font-bold text-sm text-slate-900">Interest-Based Matching</h3>
           <p className="text-xs text-slate-500 leading-relaxed">
-            Algorithmic recommendation dynamically matches student competencies with community outreach needs across Pampanga.
+            Algorithmic recommendation dynamically matches student outreach interests with community needs across Pampanga.
           </p>
         </div>
 
