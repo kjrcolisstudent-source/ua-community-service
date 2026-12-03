@@ -52,6 +52,8 @@ export async function apiRequest(endpoint, options = {}) {
 export const api = {
   // Auth
   login: (credentials) => apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
+  loginWithGoogle: (credential) => apiRequest('/auth/google', { method: 'POST', body: JSON.stringify({ credential }) }),
+  getGoogleConfig: () => apiRequest('/auth/google-config'),
   register: (data) => apiRequest('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
   getMe: () => apiRequest('/auth/me'),
   updateProfile: (profile) => apiRequest('/auth/profile', { method: 'PUT', body: JSON.stringify(profile) }),

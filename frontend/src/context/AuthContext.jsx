@@ -47,6 +47,15 @@ export function AuthProvider({ children }) {
     return res.user;
   };
 
+  const loginWithGoogle = async (credential) => {
+    const res = await api.loginWithGoogle(credential);
+    setToken(res.token);
+    setUser(res.user);
+    localStorage.setItem('ua_auth_token', res.token);
+    localStorage.setItem('ua_auth_user', JSON.stringify(res.user));
+    return res.user;
+  };
+
   const register = async (data) => {
     const res = await api.register(data);
     setToken(res.token);
@@ -77,6 +86,7 @@ export function AuthProvider({ children }) {
       token,
       loading,
       login,
+      loginWithGoogle,
       register,
       logout,
       updateUser,

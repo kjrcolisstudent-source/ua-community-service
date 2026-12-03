@@ -19,6 +19,8 @@ export const CONFIG = {
   PORT: process.env.PORT || 5000,
   JWT_SECRET: process.env.JWT_SECRET || 'ua-assumption-volunteer-management-secure-jwt-secret-2026',
   JWT_EXPIRES_IN: '24h',
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
+  GOOGLE_ALLOWED_DOMAIN: process.env.GOOGLE_ALLOWED_DOMAIN || 'ua.edu.ph',
   DB_PATH: process.env.UA_DATA_DIR
     ? path.join(process.env.UA_DATA_DIR, 'ua_volunteer.db')
     : path.join(__dirname, '../data/ua_volunteer.db'),

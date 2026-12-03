@@ -6,6 +6,7 @@ import { AttendanceQRModal } from './components/AttendanceQRModal';
 import { CertificateModal } from './components/CertificateModal';
 import { PublicVerifyModal } from './components/PublicVerifyModal';
 import { AuthModal } from './components/AuthModal';
+import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { api } from './api/client';
 
 // Student Pages
@@ -47,43 +48,20 @@ import {
 } from 'lucide-react';
 
 function LandingPortal({ onOpenVerifyModal }) {
-  const { login, register } = useAuth();
-  const [authMode, setAuthMode] = useState('login'); // 'login' or 'register'
+  const { login } = useAuth();
+  const [authMode, setAuthMode] = useState('student'); // 'student' (Google) or 'staff' (Email/Password)
 
-  // Login form
+  // Staff Login form
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-
-  // Register form
-  const [studentId, setStudentId] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [regPassword, setRegPassword] = useState('');
-  const [courseSection, setCourseSection] = useState('');
-  const [contactNumber, setContactNumber] = useState('');
-  const [selectedInterests, setSelectedInterests] = useState([]);
-
-  const [masterCategories, setMasterCategories] = useState([]);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    async function fetchMaster() {
-      try {
-        const res = await api.getMasterData();
-        setMasterCategories(res.categories?.map(c => c.name) || []);
-      } catch (e) {
-        console.error('Failed to load master metadata:', e);
-      }
-    }
-    fetchMaster();
-  }, []);
-
-  const handleLogin = async (e) => {
+  const handleStaffLogin = async (e) => {
     e.preventDefault();
     if (!identifier.trim() || !password) {
-      setError('Please provide your email or student ID, and password.');
+      setError('Please provide your staff email and password.');
       return;
     }
     setLoading(true);
@@ -94,40 +72,6 @@ function LandingPortal({ onOpenVerifyModal }) {
       setError(err.message || 'Login failed. Please verify your credentials.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleRegister = async (e) => {
-    e.preventDefault();
-    if (!studentId.trim() || !fullName.trim() || !email.trim() || !regPassword || !courseSection.trim()) {
-      setError('Please fill in all required registration fields.');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      await register({
-        student_id: studentId.trim(),
-        full_name: fullName.trim(),
-        email: email.trim(),
-        password: regPassword,
-        course_section: courseSection.trim(),
-        contact_number: contactNumber.trim(),
-        skills: [],
-        interests: selectedInterests
-      });
-    } catch (err) {
-      setError(err.message || 'Registration failed. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const toggleInterest = (interest) => {
-    if (selectedInterests.includes(interest)) {
-      setSelectedInterests(selectedInterests.filter(i => i !== interest));
-    } else {
-      setSelectedInterests([...selectedInterests, interest]);
     }
   };
 
@@ -182,25 +126,25 @@ function LandingPortal({ onOpenVerifyModal }) {
           <div className="flex bg-blue-950/90 p-1 rounded-2xl border border-blue-800/80">
             <button
               type="button"
-              onClick={() => { setAuthMode('login'); setError(''); }}
+              onClick={() => { setAuthMode('student'); setError(''); }}
               className={`flex-1 py-2 text-xs font-bold rounded-xl transition ${
-                authMode === 'login'
+                authMode === 'student'
                   ? 'bg-ua-gold text-ua-blue shadow-sm'
                   : 'text-blue-200 hover:text-white'
               }`}
             >
-              Sign In to Account
+              Student Google Sign-In
             </button>
             <button
               type="button"
-              onClick={() => { setAuthMode('register'); setError(''); }}
+              onClick={() => { setAuthMode('staff'); setError(''); }}
               className={`flex-1 py-2 text-xs font-bold rounded-xl transition ${
-                authMode === 'register'
+                authMode === 'staff'
                   ? 'bg-ua-gold text-ua-blue shadow-sm'
                   : 'text-blue-200 hover:text-white'
               }`}
             >
-              Register Volunteer
+              Staff / Coordinator
             </button>
           </div>
         </div>
@@ -213,17 +157,41 @@ function LandingPortal({ onOpenVerifyModal }) {
             </div>
           )}
 
-          {authMode === 'login' ? (
-            <form onSubmit={handleLogin} className="space-y-4">
+          {authMode === 'student' ? (
+            <div className="space-y-5 text-center py-2">
+              <div className="space-y-1.5">
+                <h2 className="text-base font-bold text-slate-900">Sign in with your UA Google Account</h2>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+                  Students must use their official <span className="font-semibold text-ua-blue">@ua.edu.ph</span> Google Workspace account. New volunteer accounts are created automatically on first sign-in.
+                </p>
+              </div>
+
+              <GoogleSignInButton onError={setError} />
+
+              <div className="pt-4 border-t border-slate-100 text-center space-y-1">
+                <p className="text-[11px] text-slate-500">
+                  Are you a Coordinator or Administrator?{' '}
+                  <button
+                    type="button"
+                    onClick={() => { setAuthMode('staff'); setError(''); }}
+                    className="text-blue-700 font-bold hover:underline"
+                  >
+                    Sign in with staff credentials
+                  </button>
+                </p>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleStaffLogin} className="space-y-4">
               <div className="space-y-1">
-                <label className="block text-xs font-bold text-slate-700">Email Address or Student ID</label>
+                <label className="block text-xs font-bold text-slate-700">Staff Email Address</label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                   <input
                     type="text"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="e.g. 2024-10555 or user@ua.edu.ph"
+                    placeholder="e.g. coordinator@ua.edu.ph"
                     className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-ua-navy focus:bg-white transition"
                     required
                   />
@@ -238,7 +206,7 @@ function LandingPortal({ onOpenVerifyModal }) {
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your account password"
+                    placeholder="Enter your staff password"
                     className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-ua-navy focus:bg-white transition"
                     required
                   />
@@ -250,148 +218,19 @@ function LandingPortal({ onOpenVerifyModal }) {
                 disabled={loading}
                 className="w-full py-3 bg-ua-blue hover:bg-blue-900 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 disabled:opacity-50 mt-5"
               >
-                <span>{loading ? 'Authenticating...' : 'Sign In to Portal'}</span>
+                <span>{loading ? 'Authenticating...' : 'Sign In as Staff'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
               <div className="pt-3 border-t border-slate-100 text-center">
                 <p className="text-[11px] text-slate-500">
-                  New volunteer?{' '}
+                  Student volunteer?{' '}
                   <button
                     type="button"
-                    onClick={() => { setAuthMode('register'); setError(''); }}
+                    onClick={() => { setAuthMode('student'); setError(''); }}
                     className="text-blue-700 font-bold hover:underline"
                   >
-                    Register as a student volunteer here
-                  </button>
-                </p>
-                <p className="text-[10px] text-slate-400 mt-2">
-                  CEVSO Staff (Coordinators & Administrators) sign in using institutional credentials.
-                </p>
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={handleRegister} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-700">Student ID</label>
-                  <input
-                    type="text"
-                    value={studentId}
-                    onChange={(e) => setStudentId(e.target.value)}
-                    placeholder="e.g. 2024-10555"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-ua-navy focus:bg-white"
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-700">Course & Section</label>
-                  <input
-                    type="text"
-                    value={courseSection}
-                    onChange={(e) => setCourseSection(e.target.value)}
-                    placeholder="e.g. BSIT 2-A"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-ua-navy focus:bg-white"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-slate-700">Full Name</label>
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g. Juan P. Dela Cruz"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-ua-navy focus:bg-white"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-700">Email Address</label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="e.g. juan.delacruz@ua.edu.ph"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-ua-navy focus:bg-white"
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-700">Password</label>
-                  <input
-                    type="password"
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder="Min 6 characters"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-ua-navy focus:bg-white"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-slate-700">Contact Number</label>
-                  <span className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">
-                    <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                    <span>AES-256-GCM Encrypted</span>
-                  </span>
-                </div>
-                <input
-                  type="text"
-                  value={contactNumber}
-                  onChange={(e) => setContactNumber(e.target.value)}
-                  placeholder="09XX-XXX-XXXX"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-ua-navy focus:bg-white"
-                />
-              </div>
-
-              {/* Interests Picker */}
-              <div className="space-y-1.5 pt-1">
-                <label className="block text-xs font-bold text-slate-700">Outreach Interests</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {masterCategories.map((cat) => {
-                    const isSel = selectedInterests.includes(cat);
-                    return (
-                      <button
-                        type="button"
-                        key={cat}
-                        onClick={() => toggleInterest(cat)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-medium transition ${
-                          isSel ? 'bg-amber-500 text-white font-semibold shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 bg-ua-blue hover:bg-blue-900 text-white font-bold text-xs rounded-xl shadow-md transition disabled:opacity-50 mt-4"
-              >
-                {loading ? 'Creating Account...' : 'Complete Volunteer Registration'}
-              </button>
-
-              <div className="pt-2 text-center">
-                <p className="text-[11px] text-slate-500">
-                  Already registered?{' '}
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('login'); setError(''); }}
-                    className="text-blue-700 font-bold hover:underline"
-                  >
-                    Sign in here
+                    Use Student Google Sign-In (@ua.edu.ph)
                   </button>
                 </p>
               </div>

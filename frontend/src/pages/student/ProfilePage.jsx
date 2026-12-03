@@ -17,6 +17,7 @@ import {
 export function ProfilePage() {
   const { user, updateUser } = useAuth();
 
+  const [studentIdInput, setStudentIdInput] = useState(user?.student_id || '');
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [courseSection, setCourseSection] = useState(user?.course_section || '');
   const [contactNumber, setContactNumber] = useState(user?.contact_number || '');
@@ -53,6 +54,7 @@ export function ProfilePage() {
 
     try {
       await api.updateProfile({
+        student_id: !user?.student_id && studentIdInput.trim() ? studentIdInput.trim() : undefined,
         full_name: fullName,
         course_section: courseSection,
         contact_number: contactNumber,
@@ -61,6 +63,7 @@ export function ProfilePage() {
       });
 
       updateUser({
+        ...(studentIdInput.trim() && !user?.student_id ? { student_id: studentIdInput.trim() } : {}),
         full_name: fullName,
         course_section: courseSection,
         contact_number: contactNumber,
@@ -141,14 +144,20 @@ export function ProfilePage() {
             />
           </div>
 
-          {/* Student ID (Read Only) */}
+          {/* Student ID */}
           <div className="space-y-1">
             <label className="block text-xs font-bold text-slate-700">Student ID (Official)</label>
             <input
               type="text"
-              value={user?.student_id || 'UA-STAFF'}
-              disabled
-              className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-500 font-mono cursor-not-allowed"
+              value={user?.role === 'student' && !user?.student_id ? studentIdInput : (user?.student_id || 'UA-STAFF')}
+              onChange={(e) => setStudentIdInput(e.target.value)}
+              placeholder="e.g. 2024-10555"
+              disabled={!(user?.role === 'student' && !user?.student_id)}
+              className={`w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs font-mono ${
+                user?.role === 'student' && !user?.student_id
+                  ? 'bg-slate-50 focus:ring-2 focus:ring-ua-navy focus:bg-white transition'
+                  : 'bg-slate-100 text-slate-500 cursor-not-allowed'
+              }`}
             />
           </div>
 

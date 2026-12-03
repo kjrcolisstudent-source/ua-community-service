@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { db } from '../db/database.js';
@@ -7,10 +8,31 @@ import {
   encryptSensitiveField, 
   decryptSensitiveField 
 } from '../services/cryptoService.js';
+import { verifyGoogleIdToken } from '../services/googleAuthService.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { logAuditEvent } from '../middleware/audit.js';
 
 const router = express.Router();
+
+function buildUserProfile(user) {
+  const decryptedContact = user.contact_number_encrypted
+    ? decryptSensitiveField(user.contact_number_encrypted)
+    : '';
+
+  return {
+    id: user.id,
+    student_id: user.student_id,
+    full_name: user.full_name,
+    email: user.email,
+    role: user.role,
+    course_section: user.course_section,
+    contact_number: decryptedContact,
+    skills: JSON.parse(user.skills || '[]'),
+    interests: JSON.parse(user.interests || '[]'),
+    account_status: user.account_status,
+    created_at: user.created_at
+  };
+}
 
 /**
  * Register a new Student Volunteer
@@ -149,6 +171,12 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid email, student ID, or password' });
     }
 
+    if (user.role === 'student') {
+      return res.status(403).json({
+        error: `Students must sign in using their @${CONFIG.GOOGLE_ALLOWED_DOMAIN} Google account.`
+      });
+    }
+
     // Check account status
     if (user.account_status !== 'active') {
       logAuditEvent(req, {
@@ -193,33 +221,125 @@ router.post('/login', async (req, res) => {
       { expiresIn: CONFIG.JWT_EXPIRES_IN }
     );
 
-    // Decrypt sensitive contact number
-    const decryptedContact = user.contact_number_encrypted 
-      ? decryptSensitiveField(user.contact_number_encrypted) 
-      : '';
-
-    const userProfile = {
-      id: user.id,
-      student_id: user.student_id,
-      full_name: user.full_name,
-      email: user.email,
-      role: user.role,
-      course_section: user.course_section,
-      contact_number: decryptedContact,
-      skills: JSON.parse(user.skills || '[]'),
-      interests: JSON.parse(user.interests || '[]'),
-      account_status: user.account_status,
-      created_at: user.created_at
-    };
-
     res.json({
       message: 'Login successful',
       token,
-      user: userProfile
+      user: buildUserProfile(user)
     });
   } catch (err) {
     console.error('Login error:', err);
     res.status(500).json({ error: 'Server error during login: ' + err.message });
+  }
+});
+
+/**
+ * GET /api/auth/google-config
+ * Public Google OAuth client configuration for the frontend
+ */
+router.get('/google-config', (req, res) => {
+  res.json({
+    clientId: CONFIG.GOOGLE_CLIENT_ID || '',
+    allowedDomain: CONFIG.GOOGLE_ALLOWED_DOMAIN || 'ua.edu.ph'
+  });
+});
+
+/**
+ * POST /api/auth/google
+ * Student Sign-In via Google Cloud OAuth (@ua.edu.ph only)
+ */
+router.post('/google', async (req, res) => {
+  try {
+    const { credential } = req.body;
+    if (!credential) {
+      return res.status(400).json({ error: 'Missing Google credential token' });
+    }
+
+    const payload = await verifyGoogleIdToken(credential);
+    const email = payload.email.trim().toLowerCase();
+    const allowedDomain = (CONFIG.GOOGLE_ALLOWED_DOMAIN || 'ua.edu.ph').toLowerCase();
+
+    if (!email.endsWith(`@${allowedDomain}`)) {
+      logAuditEvent(req, {
+        action: 'GOOGLE_LOGIN_DOMAIN_REJECTED',
+        category: 'SECURITY',
+        details: { email, allowedDomain },
+        userEmail: email,
+        severity: 'WARNING'
+      });
+      return res.status(403).json({
+        error: `Only official @${allowedDomain} Google accounts are allowed for student login.`
+      });
+    }
+
+    let user = db.prepare(`SELECT * FROM users WHERE email = ?`).get(email);
+
+    if (user) {
+      if (user.role !== 'student') {
+        return res.status(403).json({
+          error: 'Staff accounts (Coordinator / Admin) must sign in using Staff Email & Password.'
+        });
+      }
+
+      if (user.account_status !== 'active') {
+        logAuditEvent(req, {
+          action: 'LOGIN_BLOCKED_INACTIVE',
+          category: 'SECURITY',
+          details: { userId: user.id, status: user.account_status },
+          severity: 'WARNING'
+        });
+        return res.status(403).json({
+          error: `Your account is currently ${user.account_status}. Please contact the Assumption CEVSO administrator.`
+        });
+      }
+    } else {
+      // Auto-provision student volunteer account on first Google sign-in
+      const fullName = (payload.name || email.split('@')[0]).trim();
+      const randomSecret = crypto.randomBytes(32).toString('hex');
+      const passwordHash = await bcrypt.hash(randomSecret, 10);
+
+      const insertRes = db.prepare(`
+        INSERT INTO users (
+          student_id, full_name, email, password_hash, role,
+          course_section, contact_number_encrypted, skills, interests, account_status
+        ) VALUES (NULL, ?, ?, ?, 'student', '', NULL, '[]', '[]', 'active')
+      `).run(fullName, email, passwordHash);
+
+      const newUserId = Number(insertRes.lastInsertRowid);
+      user = db.prepare(`SELECT * FROM users WHERE id = ?`).get(newUserId);
+
+      logAuditEvent(req, {
+        action: 'USER_GOOGLE_REGISTRATION',
+        category: 'AUTH',
+        details: { email, full_name: fullName, role: 'student' },
+        userId: newUserId,
+        userEmail: email,
+        userRole: 'student'
+      });
+    }
+
+    logAuditEvent(req, {
+      action: 'USER_GOOGLE_LOGIN_SUCCESS',
+      category: 'AUTH',
+      details: { role: user.role },
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role
+    });
+
+    const token = jwt.sign(
+      { id: user.id, email: user.email, role: user.role },
+      CONFIG.JWT_SECRET,
+      { expiresIn: CONFIG.JWT_EXPIRES_IN }
+    );
+
+    res.json({
+      message: 'Google sign-in successful',
+      token,
+      user: buildUserProfile(user)
+    });
+  } catch (err) {
+    console.error('Google auth error:', err);
+    res.status(401).json({ error: err.message || 'Google authentication failed' });
   }
 });
 
@@ -232,23 +352,7 @@ router.get('/me', authenticateToken, (req, res) => {
     return res.status(404).json({ error: 'User not found' });
   }
 
-  const decryptedContact = user.contact_number_encrypted 
-    ? decryptSensitiveField(user.contact_number_encrypted) 
-    : '';
-
-  res.json({
-    id: user.id,
-    student_id: user.student_id,
-    full_name: user.full_name,
-    email: user.email,
-    role: user.role,
-    course_section: user.course_section,
-    contact_number: decryptedContact,
-    skills: JSON.parse(user.skills || '[]'),
-    interests: JSON.parse(user.interests || '[]'),
-    account_status: user.account_status,
-    created_at: user.created_at
-  });
+  res.json(buildUserProfile(user));
 });
 
 /**
@@ -256,10 +360,20 @@ router.get('/me', authenticateToken, (req, res) => {
  */
 router.put('/profile', authenticateToken, (req, res) => {
   try {
-    const { full_name, course_section, contact_number, skills, interests } = req.body;
+    const { student_id, full_name, course_section, contact_number, skills, interests } = req.body;
 
     const updates = [];
     const params = [];
+
+    if (student_id !== undefined && student_id !== null && String(student_id).trim() !== '') {
+      const cleanStudentId = String(student_id).trim();
+      const duplicate = db.prepare(`SELECT id FROM users WHERE student_id = ? AND id != ?`).get(cleanStudentId, req.user.id);
+      if (duplicate) {
+        return res.status(400).json({ error: 'Student ID is already assigned to another account' });
+      }
+      updates.push('student_id = ?');
+      params.push(cleanStudentId);
+    }
 
     if (full_name) {
       updates.push('full_name = ?');
