@@ -238,67 +238,21 @@ export async function generateCertificatePDF(certificateId, res) {
      .fillColor('#475569')
      .text(`Conducted on ${cert.activity_date} at ${cert.location} with ${cert.hours_rendered} Verified Service Hours rendered.`, 60, 330, { align: 'center', width: width - 120 });
 
-  // Footer section: QR Code on left, Signatures on right
-  const qrX = 70;
-  const qrY = 375;
-  doc.image(qrBuffer, qrX, qrY, { width: 90, height: 90 });
+  // Footer section: Centered Verification QR Code
+  const qrSize = 90;
+  const qrX = (width - qrSize) / 2;
+  const qrY = 385;
+  doc.image(qrBuffer, qrX, qrY, { width: qrSize, height: qrSize });
 
   doc.fontSize(7)
      .font('Helvetica-Bold')
      .fillColor('#0B2545')
-     .text('OFFICIAL VERIFICATION QR', qrX - 10, qrY + 95, { align: 'center', width: 110 });
+     .text('OFFICIAL VERIFICATION QR', 30, qrY + 96, { align: 'center', width: width - 60 });
 
   doc.fontSize(7)
      .font('Helvetica')
      .fillColor('#64748B')
-     .text(`ID: ${cert.certificate_id}`, qrX - 10, qrY + 107, { align: 'center', width: 110 });
-
-  // Signatures
-  const sigY = 415;
-
-  // Render Coordinator Signature image if present
-  if (cert.coordinator_signature && cert.coordinator_signature.startsWith('data:image/')) {
-    try {
-      const base64Data = cert.coordinator_signature.replace(/^data:image\/\w+;base64,/, '');
-      const sigBuffer = Buffer.from(base64Data, 'base64');
-      doc.image(sigBuffer, 280, sigY - 45, { width: 140, height: 42, fit: [140, 42], align: 'center' });
-    } catch (sigErr) {
-      console.warn('Could not render coordinator signature image:', sigErr.message);
-    }
-  }
-
-  // Coordinator Signature line
-  doc.moveTo(250, sigY).lineTo(450, sigY).lineWidth(1).strokeColor('#94A3B8').stroke();
-  doc.fontSize(11)
-     .font('Helvetica-Bold')
-     .fillColor('#0B2545')
-     .text(cert.coordinator_name_override || cert.coordinator_name || 'Prof. Maria Teresa Guinto', 250, sigY + 5, { align: 'center', width: 200 });
-  doc.fontSize(9)
-     .font('Helvetica')
-     .fillColor('#64748B')
-     .text('Activity Lead / Volunteer Coordinator', 250, sigY + 20, { align: 'center', width: 200 });
-
-  // Render Director Signature image if present
-  if (cert.director_signature && cert.director_signature.startsWith('data:image/')) {
-    try {
-      const base64Data = cert.director_signature.replace(/^data:image\/\w+;base64,/, '');
-      const sigBuffer = Buffer.from(base64Data, 'base64');
-      doc.image(sigBuffer, 590, sigY - 45, { width: 140, height: 42, fit: [140, 42], align: 'center' });
-    } catch (sigErr) {
-      console.warn('Could not render director signature image:', sigErr.message);
-    }
-  }
-
-  // University Director line
-  doc.moveTo(560, sigY).lineTo(760, sigY).lineWidth(1).strokeColor('#94A3B8').stroke();
-  doc.fontSize(11)
-     .font('Helvetica-Bold')
-     .fillColor('#0B2545')
-     .text(cert.director_name_override || 'Dr. Carmen S. Mercado', 560, sigY + 5, { align: 'center', width: 200 });
-  doc.fontSize(9)
-     .font('Helvetica')
-     .fillColor('#64748B')
-     .text('Director, Community Extension (CEVSO)', 560, sigY + 20, { align: 'center', width: 200 });
+     .text(`ID: ${cert.certificate_id}`, 30, qrY + 108, { align: 'center', width: width - 60 });
 
   // Footer Issue & Security Notice
   doc.fontSize(7)

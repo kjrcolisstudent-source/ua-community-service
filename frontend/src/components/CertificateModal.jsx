@@ -121,45 +121,6 @@ export function CertificateModal({ certificate, onClose }) {
               </div>
             </div>
 
-            {/* Signatures Preview */}
-            <div className="grid grid-cols-2 gap-6 pt-6 pb-2 text-center">
-              <div className="flex flex-col items-center">
-                {certificate.coordinator_signature ? (
-                  <img
-                    src={certificate.coordinator_signature}
-                    alt="Coordinator Signature"
-                    className="h-10 object-contain mb-1"
-                  />
-                ) : (
-                  <div className="h-10" />
-                )}
-                <div className="w-36 border-t border-slate-400 pt-1">
-                  <div className="text-xs font-bold text-slate-900 leading-tight">
-                    {certificate.coordinator_name_override || certificate.coordinator_name || 'Prof. Maria Teresa Guinto'}
-                  </div>
-                  <div className="text-[10px] text-slate-500">Activity Lead / Volunteer Coordinator</div>
-                </div>
-              </div>
-
-              <div className="flex flex-col items-center">
-                {certificate.director_signature ? (
-                  <img
-                    src={certificate.director_signature}
-                    alt="Director Signature"
-                    className="h-10 object-contain mb-1"
-                  />
-                ) : (
-                  <div className="h-10" />
-                )}
-                <div className="w-36 border-t border-slate-400 pt-1">
-                  <div className="text-xs font-bold text-slate-900 leading-tight">
-                    {certificate.director_name_override || 'Dr. Carmen S. Mercado'}
-                  </div>
-                  <div className="text-[10px] text-slate-500">Director, Community Extension (CEVSO)</div>
-                </div>
-              </div>
-            </div>
-
             {/* Serial & Tamper Seal */}
             <div className="mt-6 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2">
               <div className="flex items-center gap-2">
