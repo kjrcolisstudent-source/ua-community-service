@@ -5,7 +5,7 @@ import { db } from '../db/database.js';
 /**
  * Authentication Middleware: Validates JWT token from Bearer header
  */
-export function authenticateToken(req, res, next) {
+export async function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
 
@@ -13,12 +13,15 @@ export function authenticateToken(req, res, next) {
     return res.status(401).json({ error: 'Authentication Required: Access token missing' });
   }
 
-  jwt.verify(token, CONFIG.JWT_SECRET, (err, decoded) => {
-    if (err) {
-      return res.status(403).json({ error: 'Session Invalid or Expired: Please log in again' });
-    }
+  let decoded;
+  try {
+    decoded = jwt.verify(token, CONFIG.JWT_SECRET);
+  } catch (err) {
+    return res.status(403).json({ error: 'Session Invalid or Expired: Please log in again' });
+  }
 
-    const user = db.prepare(`
+  try {
+    const user = await db.prepare(`
       SELECT id, student_id, full_name, email, role, course_section, account_status
       FROM users WHERE id = ?
     `).get(decoded.id);
@@ -33,13 +36,15 @@ export function authenticateToken(req, res, next) {
 
     req.user = user;
     next();
-  });
+  } catch (dbErr) {
+    return res.status(500).json({ error: 'Authentication lookup failed: ' + dbErr.message });
+  }
 }
 
 /**
  * Optional Authentication Middleware (sets req.user if token present, but doesn't block)
  */
-export function optionalAuth(req, res, next) {
+export async function optionalAuth(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
 
@@ -48,9 +53,10 @@ export function optionalAuth(req, res, next) {
     return next();
   }
 
-  jwt.verify(token, CONFIG.JWT_SECRET, (err, decoded) => {
-    if (!err && decoded && decoded.id) {
-      const user = db.prepare(`
+  try {
+    const decoded = jwt.verify(token, CONFIG.JWT_SECRET);
+    if (decoded && decoded.id) {
+      const user = await db.prepare(`
         SELECT id, student_id, full_name, email, role, course_section, skills, interests, account_status
         FROM users WHERE id = ?
       `).get(decoded.id);
@@ -58,8 +64,10 @@ export function optionalAuth(req, res, next) {
     } else {
       req.user = null;
     }
-    next();
-  });
+  } catch {
+    req.user = null;
+  }
+  next();
 }
 
 /**

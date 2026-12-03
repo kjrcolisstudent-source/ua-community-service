@@ -42,9 +42,9 @@ router.post('/issue', authenticateToken, requireRole(['coordinator', 'admin']), 
  * GET /api/certificates/my
  * Student retrieves list of all earned certificates
  */
-router.get('/my', authenticateToken, requireRole(['student']), (req, res) => {
+router.get('/my', authenticateToken, requireRole(['student']), async (req, res) => {
   try {
-    const certs = db.prepare(`
+    const certs = await db.prepare(`
       SELECT 
         c.*,
         u.full_name as student_name, u.student_id as student_code, u.course_section,
@@ -81,9 +81,9 @@ router.get('/download/:certId', async (req, res) => {
  * GET /api/certificates/verify/:certId
  * Public verification endpoint for academic credential validation
  */
-router.get('/verify/:certId', (req, res) => {
+router.get('/verify/:certId', async (req, res) => {
   try {
-    const cert = db.prepare(`
+    const cert = await db.prepare(`
       SELECT 
         c.certificate_id, c.hours_rendered, c.issue_date, c.status, c.verification_hash,
         u.full_name as student_name, u.student_id as student_code, u.course_section,

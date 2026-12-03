@@ -12,22 +12,22 @@ const router = express.Router();
  * GET /api/admin/metrics
  * System dashboard metrics for Administrators & Coordinators
  */
-router.get('/metrics', authenticateToken, requireRole(['admin', 'coordinator']), (req, res) => {
+router.get('/metrics', authenticateToken, requireRole(['admin', 'coordinator']), async (req, res) => {
   try {
-    const totalVolunteers = db.prepare(`SELECT COUNT(*) as count FROM users WHERE role = 'student'`).get().count;
-    const activeActivities = db.prepare(`SELECT COUNT(*) as count FROM activities WHERE status IN ('Published', 'Ongoing')`).get().count;
-    const completedActivities = db.prepare(`SELECT COUNT(*) as count FROM activities WHERE status = 'Completed'`).get().count;
-    const totalApplications = db.prepare(`SELECT COUNT(*) as count FROM applications`).get().count;
-    const pendingApplications = db.prepare(`SELECT COUNT(*) as count FROM applications WHERE status = 'Pending'`).get().count;
+    const totalVolunteers = (await db.prepare(`SELECT COUNT(*) as count FROM users WHERE role = 'student'`).get()).count;
+    const activeActivities = (await db.prepare(`SELECT COUNT(*) as count FROM activities WHERE status IN ('Published', 'Ongoing')`).get()).count;
+    const completedActivities = (await db.prepare(`SELECT COUNT(*) as count FROM activities WHERE status = 'Completed'`).get()).count;
+    const totalApplications = (await db.prepare(`SELECT COUNT(*) as count FROM applications`).get()).count;
+    const pendingApplications = (await db.prepare(`SELECT COUNT(*) as count FROM applications WHERE status = 'Pending'`).get()).count;
     
-    const hoursRow = db.prepare(`SELECT SUM(verified_hours) as total_hours FROM attendance`).get();
-    const totalHoursRendered = Number((hoursRow.total_hours || 0).toFixed(1));
+    const hoursRow = await db.prepare(`SELECT SUM(verified_hours) as total_hours FROM attendance`).get();
+    const totalHoursRendered = Number((hoursRow?.total_hours || 0).toFixed(1));
 
-    const totalAttendanceScans = db.prepare(`SELECT COUNT(*) as count FROM attendance`).get().count;
-    const totalCertificates = db.prepare(`SELECT COUNT(*) as count FROM certificates WHERE status = 'Valid'`).get().count;
+    const totalAttendanceScans = (await db.prepare(`SELECT COUNT(*) as count FROM attendance`).get()).count;
+    const totalCertificates = (await db.prepare(`SELECT COUNT(*) as count FROM certificates WHERE status = 'Valid'`).get()).count;
 
     // Monthly activity trends
-    const categoryStats = db.prepare(`
+    const categoryStats = await db.prepare(`
       SELECT category_name, COUNT(*) as count 
       FROM activities 
       GROUP BY category_name 
@@ -35,7 +35,7 @@ router.get('/metrics', authenticateToken, requireRole(['admin', 'coordinator']),
     `).all();
 
     // Top student volunteers by verified hours
-    const topVolunteers = db.prepare(`
+    const topVolunteers = (await db.prepare(`
       SELECT 
         u.id, u.student_id, u.full_name, u.course_section,
         COALESCE(SUM(att.verified_hours), 0) as total_hours,
@@ -49,15 +49,15 @@ router.get('/metrics', authenticateToken, requireRole(['admin', 'coordinator']),
       HAVING total_hours > 0
       ORDER BY total_hours DESC
       LIMIT 5
-    `).all().map(v => ({
+    `).all()).map(v => ({
       ...v,
       total_hours: Number(v.total_hours.toFixed(1)),
       avg_rating: v.avg_rating ? Number(v.avg_rating.toFixed(2)) : 5.0
     }));
 
     // Security stats
-    const totalAuditEvents = db.prepare(`SELECT COUNT(*) as count FROM audit_logs`).get().count;
-    const securityWarnings = db.prepare(`SELECT COUNT(*) as count FROM audit_logs WHERE severity IN ('WARNING', 'CRITICAL')`).get().count;
+    const totalAuditEvents = (await db.prepare(`SELECT COUNT(*) as count FROM audit_logs`).get()).count;
+    const securityWarnings = (await db.prepare(`SELECT COUNT(*) as count FROM audit_logs WHERE severity IN ('WARNING', 'CRITICAL')`).get()).count;
 
     res.json({
       totalVolunteers,
@@ -83,7 +83,7 @@ router.get('/metrics', authenticateToken, requireRole(['admin', 'coordinator']),
  * GET /api/admin/users
  * Manage student and coordinator accounts
  */
-router.get('/users', authenticateToken, requireRole(['admin']), (req, res) => {
+router.get('/users', authenticateToken, requireRole(['admin']), async (req, res) => {
   try {
     const { role, status, search } = req.query;
 
@@ -112,7 +112,7 @@ router.get('/users', authenticateToken, requireRole(['admin']), (req, res) => {
 
     query += ` ORDER BY created_at DESC`;
 
-    const users = db.prepare(query).all(...params).map(u => ({
+    const users = (await db.prepare(query).all(...params)).map(u => ({
       ...u,
       contact_number: u.contact_number_encrypted ? decryptSensitiveField(u.contact_number_encrypted) : '',
       contact_number_encrypted: undefined,
@@ -130,21 +130,21 @@ router.get('/users', authenticateToken, requireRole(['admin']), (req, res) => {
  * PUT /api/admin/users/:id/status
  * Activate, suspend, or deactivate an account
  */
-router.put('/users/:id/status', authenticateToken, requireRole(['admin']), (req, res) => {
+router.put('/users/:id/status', authenticateToken, requireRole(['admin']), async (req, res) => {
   try {
     const { status } = req.body;
     if (!['active', 'inactive', 'suspended'].includes(status)) {
       return res.status(400).json({ error: 'Status must be active, inactive, or suspended' });
     }
 
-    const targetUser = db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.params.id);
+    const targetUser = await db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.params.id);
     if (!targetUser) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    db.prepare(`UPDATE users SET account_status = ?, updated_at = datetime('now') WHERE id = ?`).run(status, targetUser.id);
+    await db.prepare(`UPDATE users SET account_status = ?, updated_at = datetime('now') WHERE id = ?`).run(status, targetUser.id);
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'USER_STATUS_CHANGE',
       category: 'ADMIN',
       details: { targetUserId: targetUser.id, targetEmail: targetUser.email, newStatus: status },
@@ -172,7 +172,7 @@ router.post('/create-staff', authenticateToken, requireRole(['admin']), async (r
       return res.status(400).json({ error: 'Role must be coordinator or admin' });
     }
 
-    const existing = db.prepare(`SELECT id FROM users WHERE email = ?`).get(email.trim().toLowerCase());
+    const existing = await db.prepare(`SELECT id FROM users WHERE email = ?`).get(email.trim().toLowerCase());
     if (existing) {
       return res.status(400).json({ error: 'Email already in use' });
     }
@@ -180,13 +180,13 @@ router.post('/create-staff', authenticateToken, requireRole(['admin']), async (r
     const password_hash = await bcrypt.hash(password, 10);
     const contactEncrypted = contact_number ? encryptSensitiveField(contact_number.trim()) : null;
 
-    const result = db.prepare(`
+    await db.prepare(`
       INSERT INTO users (
         full_name, email, password_hash, role, contact_number_encrypted, account_status
       ) VALUES (?, ?, ?, ?, ?, 'active')
     `).run(full_name.trim(), email.trim().toLowerCase(), password_hash, role, contactEncrypted);
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'STAFF_USER_CREATED',
       category: 'ADMIN',
       details: { email, role }
@@ -202,7 +202,7 @@ router.post('/create-staff', authenticateToken, requireRole(['admin']), async (r
  * GET /api/admin/audit-logs
  * Security Audit Log viewer
  */
-router.get('/audit-logs', authenticateToken, requireRole(['admin']), (req, res) => {
+router.get('/audit-logs', authenticateToken, requireRole(['admin']), async (req, res) => {
   try {
     const { category, severity, limit = 100 } = req.query;
 
@@ -222,7 +222,7 @@ router.get('/audit-logs', authenticateToken, requireRole(['admin']), (req, res) 
     query += ` ORDER BY created_at DESC LIMIT ?`;
     params.push(parseInt(limit) || 100);
 
-    const logs = db.prepare(query).all(...params);
+    const logs = await db.prepare(query).all(...params);
     res.json(logs);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch audit logs: ' + err.message });
@@ -233,34 +233,38 @@ router.get('/audit-logs', authenticateToken, requireRole(['admin']), (req, res) 
  * GET /api/admin/security-info
  * Cryptographic settings and encryption health
  */
-router.get('/security-info', authenticateToken, requireRole(['admin']), (req, res) => {
-  const activeQrTokens = db.prepare(`SELECT COUNT(*) as count FROM qr_tokens WHERE status = 'ACTIVE'`).get().count;
-  const usedQrTokens = db.prepare(`SELECT COUNT(*) as count FROM qr_tokens WHERE status = 'USED'`).get().count;
-  const revokedQrTokens = db.prepare(`SELECT COUNT(*) as count FROM qr_tokens WHERE status = 'REVOKED'`).get().count;
+router.get('/security-info', authenticateToken, requireRole(['admin']), async (req, res) => {
+  try {
+    const activeQrTokens = (await db.prepare(`SELECT COUNT(*) as count FROM qr_tokens WHERE status = 'ACTIVE'`).get()).count;
+    const usedQrTokens = (await db.prepare(`SELECT COUNT(*) as count FROM qr_tokens WHERE status = 'USED'`).get()).count;
+    const revokedQrTokens = (await db.prepare(`SELECT COUNT(*) as count FROM qr_tokens WHERE status = 'REVOKED'`).get()).count;
 
-  res.json({
-    encryptionAlgorithm: 'AES-256-GCM',
-    keyLength: '256 bits (32 bytes)',
-    ivSpecification: '96 bits (12 bytes) fresh cryptorandom nonce per operation',
-    authenticationTag: '128 bits (16 bytes) Galois message integrity tag',
-    keyStatus: 'SECURE_ACTIVE_IN_MEMORY',
-    sessionSecurity: 'HMAC-SHA256 Signed JWT, 24-Hour Lifetime',
-    tokenTelemetry: {
-      activeTokens: activeQrTokens,
-      usedTokens: usedQrTokens,
-      revokedTokens: revokedQrTokens
-    },
-    institution: CONFIG.UNIVERSITY
-  });
+    res.json({
+      encryptionAlgorithm: 'AES-256-GCM',
+      keyLength: '256 bits (32 bytes)',
+      ivSpecification: '96 bits (12 bytes) fresh cryptorandom nonce per operation',
+      authenticationTag: '128 bits (16 bytes) Galois message integrity tag',
+      keyStatus: 'SECURE_ACTIVE_IN_MEMORY',
+      sessionSecurity: 'HMAC-SHA256 Signed JWT, 24-Hour Lifetime',
+      tokenTelemetry: {
+        activeTokens: activeQrTokens,
+        usedTokens: usedQrTokens,
+        revokedTokens: revokedQrTokens
+      },
+      institution: CONFIG.UNIVERSITY
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load security info: ' + err.message });
+  }
 });
 
 /**
  * GET /api/admin/export/csv
  * Export official university service records as CSV
  */
-router.get('/export/csv', authenticateToken, requireRole(['admin', 'coordinator']), (req, res) => {
+router.get('/export/csv', authenticateToken, requireRole(['admin', 'coordinator']), async (req, res) => {
   try {
-    const records = db.prepare(`
+    const records = await db.prepare(`
       SELECT 
         u.student_id as "Student ID",
         u.full_name as "Student Name",

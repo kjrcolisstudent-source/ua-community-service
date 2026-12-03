@@ -60,7 +60,7 @@ router.post('/register', async (req, res) => {
     }
 
     // Check unique student_id and email
-    const existingStudent = db.prepare(`
+    const existingStudent = await db.prepare(`
       SELECT id, student_id, email FROM users WHERE student_id = ? OR email = ?
     `).get(student_id.trim(), email.trim().toLowerCase());
 
@@ -83,7 +83,7 @@ router.post('/register', async (req, res) => {
     const interestsJson = JSON.stringify(Array.isArray(interests) ? interests : []);
 
     // 4. Insert student
-    const result = db.prepare(`
+    const result = await db.prepare(`
       INSERT INTO users (
         student_id, full_name, email, password_hash, role,
         course_section, contact_number_encrypted, skills, interests, account_status
@@ -102,7 +102,7 @@ router.post('/register', async (req, res) => {
     const newUserId = Number(result.lastInsertRowid);
 
     // 5. Audit log
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'USER_REGISTRATION',
       category: 'AUTH',
       details: { student_id, email, full_name, role: 'student' },
@@ -156,7 +156,7 @@ router.post('/login', async (req, res) => {
     const cleanIdent = identifier.trim();
 
     // Query user by email OR student_id
-    const user = db.prepare(`
+    const user = await db.prepare(`
       SELECT * FROM users 
       WHERE email = ? OR student_id = ?
     `).get(cleanIdent.toLowerCase(), cleanIdent);
@@ -271,7 +271,7 @@ router.post('/google', async (req, res) => {
       });
     }
 
-    let user = db.prepare(`SELECT * FROM users WHERE email = ?`).get(email);
+    let user = await db.prepare(`SELECT * FROM users WHERE email = ?`).get(email);
 
     if (user) {
       if (user.role !== 'student') {
@@ -281,7 +281,7 @@ router.post('/google', async (req, res) => {
       }
 
       if (user.account_status !== 'active') {
-        logAuditEvent(req, {
+        await logAuditEvent(req, {
           action: 'LOGIN_BLOCKED_INACTIVE',
           category: 'SECURITY',
           details: { userId: user.id, status: user.account_status },
@@ -297,7 +297,7 @@ router.post('/google', async (req, res) => {
       const randomSecret = crypto.randomBytes(32).toString('hex');
       const passwordHash = await bcrypt.hash(randomSecret, 10);
 
-      const insertRes = db.prepare(`
+      const insertRes = await db.prepare(`
         INSERT INTO users (
           student_id, full_name, email, password_hash, role,
           course_section, contact_number_encrypted, skills, interests, account_status
@@ -305,9 +305,9 @@ router.post('/google', async (req, res) => {
       `).run(fullName, email, passwordHash);
 
       const newUserId = Number(insertRes.lastInsertRowid);
-      user = db.prepare(`SELECT * FROM users WHERE id = ?`).get(newUserId);
+      user = await db.prepare(`SELECT * FROM users WHERE id = ?`).get(newUserId);
 
-      logAuditEvent(req, {
+      await logAuditEvent(req, {
         action: 'USER_GOOGLE_REGISTRATION',
         category: 'AUTH',
         details: { email, full_name: fullName, role: 'student' },
@@ -317,7 +317,7 @@ router.post('/google', async (req, res) => {
       });
     }
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'USER_GOOGLE_LOGIN_SUCCESS',
       category: 'AUTH',
       details: { role: user.role },
@@ -346,19 +346,23 @@ router.post('/google', async (req, res) => {
 /**
  * Get current authenticated profile
  */
-router.get('/me', authenticateToken, (req, res) => {
-  const user = db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.user.id);
-  if (!user) {
-    return res.status(404).json({ error: 'User not found' });
-  }
+router.get('/me', authenticateToken, async (req, res) => {
+  try {
+    const user = await db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.user.id);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
 
-  res.json(buildUserProfile(user));
+    res.json(buildUserProfile(user));
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load profile: ' + err.message });
+  }
 });
 
 /**
  * Update Profile
  */
-router.put('/profile', authenticateToken, (req, res) => {
+router.put('/profile', authenticateToken, async (req, res) => {
   try {
     const { student_id, full_name, course_section, contact_number, skills, interests } = req.body;
 
@@ -367,7 +371,7 @@ router.put('/profile', authenticateToken, (req, res) => {
 
     if (student_id !== undefined && student_id !== null && String(student_id).trim() !== '') {
       const cleanStudentId = String(student_id).trim();
-      const duplicate = db.prepare(`SELECT id FROM users WHERE student_id = ? AND id != ?`).get(cleanStudentId, req.user.id);
+      const duplicate = await db.prepare(`SELECT id FROM users WHERE student_id = ? AND id != ?`).get(cleanStudentId, req.user.id);
       if (duplicate) {
         return res.status(400).json({ error: 'Student ID is already assigned to another account' });
       }
@@ -403,11 +407,11 @@ router.put('/profile', authenticateToken, (req, res) => {
     updates.push("updated_at = datetime('now')");
     params.push(req.user.id);
 
-    db.prepare(`
+    await db.prepare(`
       UPDATE users SET ${updates.join(', ')} WHERE id = ?
     `).run(...params);
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'PROFILE_UPDATED',
       category: 'USER',
       details: { userId: req.user.id }
@@ -430,16 +434,16 @@ router.post('/change-password', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'New password must be at least 6 characters' });
     }
 
-    const user = db.prepare(`SELECT password_hash FROM users WHERE id = ?`).get(req.user.id);
+    const user = await db.prepare(`SELECT password_hash FROM users WHERE id = ?`).get(req.user.id);
     const isMatch = await bcrypt.compare(currentPassword, user.password_hash);
     if (!isMatch) {
       return res.status(400).json({ error: 'Current password is incorrect' });
     }
 
     const newHash = await bcrypt.hash(newPassword, 10);
-    db.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).run(newHash, req.user.id);
+    await db.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).run(newHash, req.user.id);
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'PASSWORD_CHANGED',
       category: 'SECURITY',
       details: { userId: req.user.id }
@@ -454,10 +458,14 @@ router.post('/change-password', authenticateToken, async (req, res) => {
 /**
  * Master lists for skills, interests, and categories
  */
-router.get('/master-data', (req, res) => {
-  const categories = db.prepare(`SELECT * FROM categories ORDER BY name ASC`).all();
-  const skills = db.prepare(`SELECT * FROM skills_master ORDER BY name ASC`).all();
-  res.json({ categories, skills });
+router.get('/master-data', async (req, res) => {
+  try {
+    const categories = await db.prepare(`SELECT * FROM categories ORDER BY name ASC`).all();
+    const skills = await db.prepare(`SELECT * FROM skills_master ORDER BY name ASC`).all();
+    res.json({ categories, skills });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load master data: ' + err.message });
+  }
 });
 
 export default router;

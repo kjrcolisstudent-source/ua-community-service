@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { CONFIG } from './config.js';
-import { initSchema } from './db/database.js';
+import { initSchema, db } from './db/database.js';
 import { seedDatabase } from './db/seed.js';
 
 import authRoutes from './routes/authRoutes.js';
@@ -65,14 +65,14 @@ app.use((err, req, res, next) => {
 // Start Server
 async function start() {
   try {
-    initSchema();
+    await initSchema();
     await seedDatabase();
 
     app.listen(CONFIG.PORT, () => {
       console.log(`=======================================================`);
       console.log(` University of the Assumption — Volunteer System API `);
       console.log(` Server active on: http://localhost:${CONFIG.PORT}       `);
-      console.log(` Database: SQLite WAL mode initialized                 `);
+      console.log(` Database: ${db.isTurso() ? 'Turso Cloud SQLite connected' : 'Local SQLite WAL initialized'} `);
       console.log(` Cryptography: AES-256-GCM hardware/runtime enabled     `);
       console.log(`=======================================================`);
     });

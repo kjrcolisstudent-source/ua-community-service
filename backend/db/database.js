@@ -1,29 +1,183 @@
-import { DatabaseSync } from 'node:sqlite';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { CONFIG } from '../config.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+let localDb = null;
+let tursoClient = null;
+let initialized = false;
 
-// Ensure data folder exists
-const dataDir = path.dirname(CONFIG.DB_PATH);
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
+function toPlainRows(rows) {
+  return (rows || []).map((row) => ({ ...row }));
 }
 
-export const db = new DatabaseSync(CONFIG.DB_PATH);
+function createPreparedStatement(sql, executor) {
+  return {
+    async get(...args) {
+      return executor.get(sql, args);
+    },
+    async all(...args) {
+      return executor.all(sql, args);
+    },
+    async run(...args) {
+      return executor.run(sql, args);
+    }
+  };
+}
 
-// Configure SQLite pragmas for optimal performance & data integrity
-db.exec('PRAGMA foreign_keys = ON;');
-db.exec('PRAGMA journal_mode = WAL;');
+function buildExecutor() {
+  if (tursoClient) {
+    return {
+      async get(sql, args) {
+        const res = await tursoClient.execute({ sql, args });
+        return res.rows && res.rows[0] ? { ...res.rows[0] } : undefined;
+      },
+      async all(sql, args) {
+        const res = await tursoClient.execute({ sql, args });
+        return toPlainRows(res.rows);
+      },
+      async run(sql, args) {
+        const res = await tursoClient.execute({ sql, args });
+        return {
+          changes: res.rowsAffected ?? 0,
+          lastInsertRowid: res.lastInsertRowid !== undefined ? Number(res.lastInsertRowid) : 0
+        };
+      }
+    };
+  }
+
+  if (!localDb) {
+    throw new Error('Database not initialized. Call initSchema() before querying.');
+  }
+
+  return {
+    async get(sql, args) {
+      return localDb.prepare(sql).get(...args);
+    },
+    async all(sql, args) {
+      return localDb.prepare(sql).all(...args);
+    },
+    async run(sql, args) {
+      return localDb.prepare(sql).run(...args);
+    }
+  };
+}
+
+export const db = {
+  prepare(sql) {
+    return createPreparedStatement(sql, buildExecutor());
+  },
+
+  async exec(sql) {
+    if (tursoClient) {
+      await tursoClient.executeMultiple(sql);
+      return;
+    }
+    if (!localDb) {
+      throw new Error('Database not initialized. Call initSchema() before exec().');
+    }
+    localDb.exec(sql);
+  },
+
+  async transaction(fn) {
+    if (tursoClient) {
+      const tx = await tursoClient.transaction('write');
+      const txExecutor = {
+        async get(sql, args) {
+          const res = await tx.execute({ sql, args });
+          return res.rows && res.rows[0] ? { ...res.rows[0] } : undefined;
+        },
+        async all(sql, args) {
+          const res = await tx.execute({ sql, args });
+          return toPlainRows(res.rows);
+        },
+        async run(sql, args) {
+          const res = await tx.execute({ sql, args });
+          return {
+            changes: res.rowsAffected ?? 0,
+            lastInsertRowid: res.lastInsertRowid !== undefined ? Number(res.lastInsertRowid) : 0
+          };
+        }
+      };
+      const txDb = {
+        prepare: (sql) => createPreparedStatement(sql, txExecutor),
+        exec: (sql) => tx.executeMultiple(sql)
+      };
+
+      try {
+        const result = await fn(txDb);
+        await tx.commit();
+        return result;
+      } catch (err) {
+        try { await tx.rollback(); } catch {}
+        throw err;
+      }
+    }
+
+    if (!localDb) {
+      throw new Error('Database not initialized.');
+    }
+    localDb.exec('BEGIN TRANSACTION;');
+    try {
+      const result = await fn(db);
+      localDb.exec('COMMIT;');
+      return result;
+    } catch (err) {
+      try { localDb.exec('ROLLBACK;'); } catch {}
+      throw err;
+    }
+  },
+
+  async close() {
+    if (tursoClient) {
+      tursoClient.close();
+      tursoClient = null;
+    }
+    if (localDb) {
+      localDb.close();
+      localDb = null;
+    }
+    initialized = false;
+  },
+
+  isTurso() {
+    return Boolean(tursoClient);
+  }
+};
+
+async function ensureConnected() {
+  if (initialized) return;
+
+  const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
+  const tursoAuthToken = process.env.TURSO_AUTH_TOKEN?.trim();
+
+  if (tursoUrl) {
+    const { createClient } = await import('@libsql/client');
+    tursoClient = createClient({
+      url: tursoUrl,
+      authToken: tursoAuthToken || undefined
+    });
+    initialized = true;
+    return;
+  }
+
+  const { DatabaseSync } = await import('node:sqlite');
+  const dataDir = path.dirname(CONFIG.DB_PATH);
+  if (!fs.existsSync(dataDir)) {
+    fs.mkdirSync(dataDir, { recursive: true });
+  }
+  localDb = new DatabaseSync(CONFIG.DB_PATH);
+  localDb.exec('PRAGMA foreign_keys = ON;');
+  localDb.exec('PRAGMA journal_mode = WAL;');
+  initialized = true;
+}
 
 /**
  * Initializes database schema with normalized tables, foreign keys, and indexes.
  */
-export function initSchema() {
-  db.exec(`
+export async function initSchema() {
+  await ensureConnected();
+
+  await db.exec(`
     -- 1. Users Table (Students, Coordinators, Admins)
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -34,8 +188,8 @@ export function initSchema() {
       role TEXT NOT NULL CHECK(role IN ('student', 'coordinator', 'admin')),
       course_section TEXT,
       contact_number_encrypted TEXT,
-      skills TEXT DEFAULT '[]', -- JSON Array
-      interests TEXT DEFAULT '[]', -- JSON Array
+      skills TEXT DEFAULT '[]',
+      interests TEXT DEFAULT '[]',
       account_status TEXT NOT NULL DEFAULT 'active' CHECK(account_status IN ('active', 'inactive', 'suspended')),
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -77,8 +231,8 @@ export function initSchema() {
       volunteers_required INTEGER NOT NULL DEFAULT 10,
       volunteers_assigned INTEGER NOT NULL DEFAULT 0,
       application_deadline TEXT NOT NULL,
-      required_skills TEXT DEFAULT '[]', -- JSON Array
-      required_tasks TEXT DEFAULT '[]', -- JSON Array
+      required_skills TEXT DEFAULT '[]',
+      required_tasks TEXT DEFAULT '[]',
       coordinator_id INTEGER REFERENCES users(id),
       coordinator_name TEXT,
       status TEXT NOT NULL DEFAULT 'Published' CHECK(status IN ('Draft', 'Published', 'Full', 'Ongoing', 'Completed', 'Cancelled')),
@@ -135,7 +289,7 @@ export function initSchema() {
       iv_hex TEXT NOT NULL,
       auth_tag_hex TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'USED', 'EXPIRED', 'REVOKED')),
-      expires_at INTEGER NOT NULL, -- Unix timestamp ms
+      expires_at INTEGER NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -230,9 +384,9 @@ export function initSchema() {
 
   // Run dynamic schema migrations for existing databases
   try {
-    const evalCols = db.prepare('PRAGMA table_info(evaluations)').all().map(c => c.name);
+    const evalCols = (await db.prepare('PRAGMA table_info(evaluations)').all()).map(c => c.name);
     if (!evalCols.includes('coordinator_signature')) {
-      db.exec(`
+      await db.exec(`
         ALTER TABLE evaluations ADD COLUMN coordinator_signature TEXT;
         ALTER TABLE evaluations ADD COLUMN director_signature TEXT;
         ALTER TABLE evaluations ADD COLUMN coordinator_name_override TEXT;
@@ -240,9 +394,9 @@ export function initSchema() {
       `);
     }
 
-    const certCols = db.prepare('PRAGMA table_info(certificates)').all().map(c => c.name);
+    const certCols = (await db.prepare('PRAGMA table_info(certificates)').all()).map(c => c.name);
     if (!certCols.includes('coordinator_signature')) {
-      db.exec(`
+      await db.exec(`
         ALTER TABLE certificates ADD COLUMN coordinator_signature TEXT;
         ALTER TABLE certificates ADD COLUMN director_signature TEXT;
         ALTER TABLE certificates ADD COLUMN coordinator_name_override TEXT;

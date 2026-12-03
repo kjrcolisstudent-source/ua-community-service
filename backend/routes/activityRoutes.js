@@ -10,7 +10,7 @@ const router = express.Router();
  * GET /api/activities
  * List activities with filters and personal skills matching algorithm for students
  */
-router.get('/', optionalAuth, (req, res) => {
+router.get('/', optionalAuth, async (req, res) => {
   try {
     const { category, status, search, recommendedOnly } = req.query;
 
@@ -48,7 +48,7 @@ router.get('/', optionalAuth, (req, res) => {
 
     query += ` ORDER BY a.date ASC, a.start_time ASC`;
 
-    const rawActivities = db.prepare(query).all(...params).map(act => ({
+    const rawActivities = (await db.prepare(query).all(...params)).map(act => ({
       ...act,
       required_skills: JSON.parse(act.required_skills || '[]'),
       required_tasks: JSON.parse(act.required_tasks || '[]'),
@@ -59,7 +59,7 @@ router.get('/', optionalAuth, (req, res) => {
     let activitiesWithMeta = rawActivities;
 
     if (req.user && req.user.role === 'student') {
-      const studentApps = db.prepare(`
+      const studentApps = await db.prepare(`
         SELECT activity_id, status as app_status, id as application_id
         FROM applications WHERE student_id = ?
       `).all(req.user.id);
@@ -68,7 +68,7 @@ router.get('/', optionalAuth, (req, res) => {
       studentApps.forEach(app => appMap.set(app.activity_id, app));
 
       // Fetch student's full profile for skills matching
-      const studentProfile = db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.user.id);
+      const studentProfile = await db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.user.id);
 
       // Rank activities using Skills & Interests Matching Algorithm
       activitiesWithMeta = rankActivitiesForStudent(rawActivities, studentProfile).map(act => {
@@ -95,9 +95,9 @@ router.get('/', optionalAuth, (req, res) => {
  * GET /api/activities/:id
  * Retrieve detailed activity information
  */
-router.get('/:id', optionalAuth, (req, res) => {
+router.get('/:id', optionalAuth, async (req, res) => {
   try {
-    const act = db.prepare(`
+    const act = await db.prepare(`
       SELECT a.*, 
              c.icon as category_icon, c.badge_color as category_color,
              u.full_name as coordinator_name, u.email as coordinator_email
@@ -117,9 +117,9 @@ router.get('/:id', optionalAuth, (req, res) => {
 
     // If student, attach recommendation calculation and application
     if (req.user && req.user.role === 'student') {
-      const studentProfile = db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.user.id);
+      const studentProfile = await db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.user.id);
       const match = calculateActivityMatch(studentProfile, act);
-      const app = db.prepare(`
+      const app = await db.prepare(`
         SELECT id, status, applied_at, statement_of_interest, review_notes
         FROM applications WHERE student_id = ? AND activity_id = ?
       `).get(req.user.id, act.id);
@@ -138,7 +138,7 @@ router.get('/:id', optionalAuth, (req, res) => {
  * POST /api/activities
  * Create a new Activity (Admin or Coordinator)
  */
-router.post('/', authenticateToken, requireRole(['admin', 'coordinator']), (req, res) => {
+router.post('/', authenticateToken, requireRole(['admin', 'coordinator']), async (req, res) => {
   try {
     const {
       name,
@@ -162,21 +162,22 @@ router.post('/', authenticateToken, requireRole(['admin', 'coordinator']), (req,
     }
 
     // Determine category_id
-    let category = db.prepare(`SELECT id, name FROM categories WHERE name = ?`).get(category_name);
+    let category = await db.prepare(`SELECT id, name FROM categories WHERE name = ?`).get(category_name);
     let category_id = category ? category.id : 1;
 
     // Assigned coordinator
     const assignedCoordId = coordinator_id || req.user.id;
-    const coordUser = db.prepare(`SELECT full_name FROM users WHERE id = ?`).get(assignedCoordId);
+    const coordUser = await db.prepare(`SELECT full_name FROM users WHERE id = ?`).get(assignedCoordId);
 
     // Generate code
-    const activityCount = db.prepare(`SELECT COUNT(*) as count FROM activities`).get().count + 1;
+    const countRow = await db.prepare(`SELECT COUNT(*) as count FROM activities`).get();
+    const activityCount = (countRow?.count || 0) + 1;
     const activity_code = `ACT-UA-${new Date().getFullYear()}-${String(activityCount).padStart(3, '0')}`;
 
     const skillsJson = JSON.stringify(Array.isArray(required_skills) ? required_skills : []);
     const tasksJson = JSON.stringify(Array.isArray(required_tasks) ? required_tasks : []);
 
-    const result = db.prepare(`
+    const result = await db.prepare(`
       INSERT INTO activities (
         activity_code, name, description, category_id, category_name,
         date, start_time, end_time, service_hours, location,
@@ -205,7 +206,7 @@ router.post('/', authenticateToken, requireRole(['admin', 'coordinator']), (req,
 
     const newActivityId = Number(result.lastInsertRowid);
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'ACTIVITY_CREATED',
       category: 'ACTIVITY',
       details: { activityId: newActivityId, code: activity_code, name }
@@ -226,10 +227,10 @@ router.post('/', authenticateToken, requireRole(['admin', 'coordinator']), (req,
  * PUT /api/activities/:id
  * Update Activity details
  */
-router.put('/:id', authenticateToken, requireRole(['admin', 'coordinator']), (req, res) => {
+router.put('/:id', authenticateToken, requireRole(['admin', 'coordinator']), async (req, res) => {
   try {
     const actId = req.params.id;
-    const existing = db.prepare(`SELECT * FROM activities WHERE id = ?`).get(actId);
+    const existing = await db.prepare(`SELECT * FROM activities WHERE id = ?`).get(actId);
     if (!existing) {
       return res.status(404).json({ error: 'Activity not found' });
     }
@@ -257,7 +258,7 @@ router.put('/:id', authenticateToken, requireRole(['admin', 'coordinator']), (re
     if (name) { updates.push('name = ?'); params.push(name.trim()); }
     if (description) { updates.push('description = ?'); params.push(description.trim()); }
     if (category_name) {
-      const cat = db.prepare(`SELECT id FROM categories WHERE name = ?`).get(category_name);
+      const cat = await db.prepare(`SELECT id FROM categories WHERE name = ?`).get(category_name);
       if (cat) { updates.push('category_id = ?'); params.push(cat.id); }
       updates.push('category_name = ?');
       params.push(category_name.trim());
@@ -272,7 +273,7 @@ router.put('/:id', authenticateToken, requireRole(['admin', 'coordinator']), (re
     if (required_skills) { updates.push('required_skills = ?'); params.push(JSON.stringify(required_skills)); }
     if (required_tasks) { updates.push('required_tasks = ?'); params.push(JSON.stringify(required_tasks)); }
     if (coordinator_id) {
-      const coord = db.prepare(`SELECT full_name FROM users WHERE id = ?`).get(coordinator_id);
+      const coord = await db.prepare(`SELECT full_name FROM users WHERE id = ?`).get(coordinator_id);
       updates.push('coordinator_id = ?'); params.push(coordinator_id);
       if (coord) { updates.push('coordinator_name = ?'); params.push(coord.full_name); }
     }
@@ -280,10 +281,10 @@ router.put('/:id', authenticateToken, requireRole(['admin', 'coordinator']), (re
 
     if (updates.length > 0) {
       params.push(actId);
-      db.prepare(`UPDATE activities SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+      await db.prepare(`UPDATE activities SET ${updates.join(', ')} WHERE id = ?`).run(...params);
     }
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'ACTIVITY_UPDATED',
       category: 'ACTIVITY',
       details: { activityId: actId, name: name || existing.name }
@@ -299,17 +300,17 @@ router.put('/:id', authenticateToken, requireRole(['admin', 'coordinator']), (re
  * DELETE /api/activities/:id
  * Cancel or Delete activity
  */
-router.delete('/:id', authenticateToken, requireRole(['admin']), (req, res) => {
+router.delete('/:id', authenticateToken, requireRole(['admin']), async (req, res) => {
   try {
-    const act = db.prepare(`SELECT * FROM activities WHERE id = ?`).get(req.params.id);
+    const act = await db.prepare(`SELECT * FROM activities WHERE id = ?`).get(req.params.id);
     if (!act) {
       return res.status(404).json({ error: 'Activity not found' });
     }
 
     // Set to Cancelled rather than hard deleting to preserve historical records
-    db.prepare(`UPDATE activities SET status = 'Cancelled' WHERE id = ?`).run(req.params.id);
+    await db.prepare(`UPDATE activities SET status = 'Cancelled' WHERE id = ?`).run(req.params.id);
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'ACTIVITY_CANCELLED',
       category: 'ACTIVITY',
       details: { activityId: req.params.id, name: act.name },

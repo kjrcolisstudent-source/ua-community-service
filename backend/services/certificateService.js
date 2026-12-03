@@ -13,7 +13,7 @@ const __dirname = path.dirname(__filename);
 /**
  * Fetches a certificate record enriched with student, activity, and coordinator details.
  */
-function getCertificateDetailsById(certificateId) {
+async function getCertificateDetailsById(certificateId) {
   return db.prepare(`
     SELECT c.*, 
            u.full_name as student_name, u.student_id as student_code, u.course_section,
@@ -32,16 +32,16 @@ function getCertificateDetailsById(certificateId) {
  */
 export async function issueCertificateForVolunteer(studentId, activityId, coordinatorId) {
   // 1. Check if certificate already exists
-  const existing = db.prepare(`
+  const existing = await db.prepare(`
     SELECT certificate_id FROM certificates WHERE student_id = ? AND activity_id = ?
   `).get(studentId, activityId);
 
   if (existing) {
-    return getCertificateDetailsById(existing.certificate_id);
+    return await getCertificateDetailsById(existing.certificate_id);
   }
 
   // 2. Check if student has verified attendance
-  const attendance = db.prepare(`
+  const attendance = await db.prepare(`
     SELECT * FROM attendance WHERE student_id = ? AND activity_id = ?
   `).get(studentId, activityId);
 
@@ -50,7 +50,7 @@ export async function issueCertificateForVolunteer(studentId, activityId, coordi
   }
 
   // 3. Check if student has an evaluation
-  const evaluation = db.prepare(`
+  const evaluation = await db.prepare(`
     SELECT * FROM evaluations WHERE student_id = ? AND activity_id = ?
   `).get(studentId, activityId);
 
@@ -64,7 +64,7 @@ export async function issueCertificateForVolunteer(studentId, activityId, coordi
   }
 
   // 4. Activity details
-  const activity = db.prepare(`SELECT * FROM activities WHERE id = ?`).get(activityId);
+  const activity = await db.prepare(`SELECT * FROM activities WHERE id = ?`).get(activityId);
   const nowStr = new Date().toISOString().split('T')[0];
 
   // 5. Generate unique Certificate ID (e.g. UA-VCS-2026-X8F92)
@@ -80,7 +80,7 @@ export async function issueCertificateForVolunteer(studentId, activityId, coordi
   });
 
   // 6. Insert certificate record (persisting signatures from evaluation)
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO certificates (
       certificate_id, student_id, activity_id, hours_rendered,
       issue_date, issued_by_coordinator_id,
@@ -102,14 +102,14 @@ export async function issueCertificateForVolunteer(studentId, activityId, coordi
     certHash
   );
 
-  return getCertificateDetailsById(certificateId);
+  return await getCertificateDetailsById(certificateId);
 }
 
 /**
  * Builds the PDF binary stream for the Certificate of Completion
  */
 export async function generateCertificatePDF(certificateId, res) {
-  const cert = getCertificateDetailsById(certificateId);
+  const cert = await getCertificateDetailsById(certificateId);
 
   if (!cert) {
     throw new Error('Certificate Not Found');

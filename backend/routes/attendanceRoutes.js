@@ -34,16 +34,16 @@ router.get('/qr/:activityId', authenticateToken, requireRole(['student']), async
  * POST /api/attendance/scan
  * Coordinator scans student's QR code
  */
-router.post('/scan', authenticateToken, requireRole(['coordinator', 'admin']), (req, res) => {
+router.post('/scan', authenticateToken, requireRole(['coordinator', 'admin']), async (req, res) => {
   try {
     const { scanData } = req.body;
     if (!scanData) {
       return res.status(400).json({ error: 'No QR scan data received' });
     }
 
-    const result = processCoordinatorQRScan(req.user.id, scanData);
+    const result = await processCoordinatorQRScan(req.user.id, scanData);
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: result.success ? 'QR_SCAN_SUCCESS' : 'QR_SCAN_DUPLICATE_OR_REJECT',
       category: 'ATTENDANCE',
       details: { 
@@ -58,7 +58,7 @@ router.post('/scan', authenticateToken, requireRole(['coordinator', 'admin']), (
   } catch (err) {
     console.error('QR scan processing error:', err.message);
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'QR_SCAN_REJECTED',
       category: 'ATTENDANCE',
       details: { error: err.message, rawInput: req.body.scanData },
@@ -76,14 +76,14 @@ router.post('/scan', authenticateToken, requireRole(['coordinator', 'admin']), (
  * POST /api/attendance/manual-verify
  * Manual check-in option for coordinators (e.g. phone low battery / camera issue)
  */
-router.post('/manual-verify', authenticateToken, requireRole(['coordinator', 'admin']), (req, res) => {
+router.post('/manual-verify', authenticateToken, requireRole(['coordinator', 'admin']), async (req, res) => {
   try {
     const { student_id_or_email, activity_id, notes } = req.body;
     if (!student_id_or_email || !activity_id) {
       return res.status(400).json({ error: 'Volunteer identifier and activity ID are required' });
     }
 
-    const student = db.prepare(`
+    const student = await db.prepare(`
       SELECT * FROM users 
       WHERE (student_id = ? OR email = ?) AND role = 'student'
     `).get(student_id_or_email.trim(), student_id_or_email.trim().toLowerCase());
@@ -93,7 +93,7 @@ router.post('/manual-verify', authenticateToken, requireRole(['coordinator', 'ad
     }
 
     // Check application status
-    const app = db.prepare(`
+    const app = await db.prepare(`
       SELECT * FROM applications WHERE student_id = ? AND activity_id = ? AND status = 'Approved'
     `).get(student.id, activity_id);
 
@@ -102,7 +102,7 @@ router.post('/manual-verify', authenticateToken, requireRole(['coordinator', 'ad
     }
 
     // Check duplicate
-    const existing = db.prepare(`
+    const existing = await db.prepare(`
       SELECT * FROM attendance WHERE student_id = ? AND activity_id = ?
     `).get(student.id, activity_id);
 
@@ -112,10 +112,10 @@ router.post('/manual-verify', authenticateToken, requireRole(['coordinator', 'ad
       });
     }
 
-    const activity = db.prepare(`SELECT * FROM activities WHERE id = ?`).get(activity_id);
+    const activity = await db.prepare(`SELECT * FROM activities WHERE id = ?`).get(activity_id);
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO attendance (
         student_id, activity_id, check_in_time, verified_hours,
         verified_by_coordinator_id, verification_method, status, notes
@@ -129,7 +129,7 @@ router.post('/manual-verify', authenticateToken, requireRole(['coordinator', 'ad
       notes || 'Manual coordinator attendance sign-in'
     );
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'ATTENDANCE_MANUAL_VERIFIED',
       category: 'ATTENDANCE',
       details: { studentId: student.id, activityId: activity.id, notes }
@@ -157,9 +157,9 @@ router.post('/manual-verify', authenticateToken, requireRole(['coordinator', 'ad
  * GET /api/attendance/activity/:activityId
  * Coordinator views activity attendance roster
  */
-router.get('/activity/:activityId', authenticateToken, requireRole(['coordinator', 'admin']), (req, res) => {
+router.get('/activity/:activityId', authenticateToken, requireRole(['coordinator', 'admin']), async (req, res) => {
   try {
-    const list = db.prepare(`
+    const list = await db.prepare(`
       SELECT 
         att.*,
         u.student_id as student_code, u.full_name, u.email, u.course_section,
@@ -193,9 +193,9 @@ router.get('/activity/:activityId', authenticateToken, requireRole(['coordinator
  * GET /api/attendance/my-history
  * Student views their personal verified attendance history
  */
-router.get('/my-history', authenticateToken, requireRole(['student']), (req, res) => {
+router.get('/my-history', authenticateToken, requireRole(['student']), async (req, res) => {
   try {
-    const records = db.prepare(`
+    const records = await db.prepare(`
       SELECT 
         att.*,
         u.full_name as student_name, u.student_id as student_code, u.course_section,

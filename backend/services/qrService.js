@@ -13,7 +13,7 @@ import {
 export async function generateStudentAttendanceQR(studentId, activityId) {
   // 1. Verify student has an Approved application or assignment for this activity
   // Handles either activityId (activities.id) or applicationId (applications.id) defensively
-  let application = db.prepare(`
+  let application = await db.prepare(`
     SELECT a.*, act.id as real_activity_id, act.name as activity_name, act.date, act.status as activity_status
     FROM applications a
     JOIN activities act ON a.activity_id = act.id
@@ -22,7 +22,7 @@ export async function generateStudentAttendanceQR(studentId, activityId) {
 
   // Fallback: If activityId was mistakenly passed as application.id
   if (!application) {
-    application = db.prepare(`
+    application = await db.prepare(`
       SELECT a.*, act.id as real_activity_id, act.name as activity_name, act.date, act.status as activity_status
       FROM applications a
       JOIN activities act ON a.activity_id = act.id
@@ -37,7 +37,7 @@ export async function generateStudentAttendanceQR(studentId, activityId) {
   const actualActivityId = application.real_activity_id || application.activity_id;
 
   // 2. Invalidate any existing active tokens for this pairing
-  db.prepare(`
+  await db.prepare(`
     UPDATE qr_tokens 
     SET status = 'REVOKED' 
     WHERE student_id = ? AND activity_id = ? AND status = 'ACTIVE'
@@ -58,7 +58,7 @@ export async function generateStudentAttendanceQR(studentId, activityId) {
   });
 
   // 5. Store in database
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO qr_tokens (
       token_id, student_id, activity_id, encrypted_payload, 
       iv_hex, auth_tag_hex, status, expires_at
@@ -94,7 +94,7 @@ export async function generateStudentAttendanceQR(studentId, activityId) {
 /**
  * Validates and processes a scanned QR code by an authorized coordinator
  */
-export function processCoordinatorQRScan(coordinatorId, scanInput) {
+export async function processCoordinatorQRScan(coordinatorId, scanInput) {
   let tokenId = null;
   let encryptedBundle = null;
 
@@ -119,7 +119,7 @@ export function processCoordinatorQRScan(coordinatorId, scanInput) {
   }
 
   // 2. Fetch token from database
-  const tokenRecord = db.prepare(`
+  const tokenRecord = await db.prepare(`
     SELECT * FROM qr_tokens WHERE token_id = ?
   `).get(tokenId);
 
@@ -138,7 +138,7 @@ export function processCoordinatorQRScan(coordinatorId, scanInput) {
 
   // 4. Token status and expiration check
   if (tokenRecord.status === 'EXPIRED' || Date.now() > tokenRecord.expires_at) {
-    db.prepare(`UPDATE qr_tokens SET status = 'EXPIRED' WHERE id = ?`).run(tokenRecord.id);
+    await db.prepare(`UPDATE qr_tokens SET status = 'EXPIRED' WHERE id = ?`).run(tokenRecord.id);
     throw new Error('QR Token Expired: This pass has passed its validity window');
   }
 
@@ -148,7 +148,7 @@ export function processCoordinatorQRScan(coordinatorId, scanInput) {
 
   if (tokenRecord.status === 'USED') {
     // Check if already checked in
-    const existingAtt = db.prepare(`
+    const existingAtt = await db.prepare(`
       SELECT a.*, u.full_name, act.name as activity_name 
       FROM attendance a
       JOIN users u ON a.student_id = u.id
@@ -166,7 +166,7 @@ export function processCoordinatorQRScan(coordinatorId, scanInput) {
   }
 
   // 5. Check if volunteer has an approved application
-  const student = db.prepare(`
+  const student = await db.prepare(`
     SELECT id, student_id, full_name, email, course_section, account_status
     FROM users WHERE id = ?
   `).get(tokenRecord.student_id);
@@ -179,7 +179,7 @@ export function processCoordinatorQRScan(coordinatorId, scanInput) {
     throw new Error(`Volunteer Account Inactive: Account is ${student.account_status}`);
   }
 
-  const activity = db.prepare(`
+  const activity = await db.prepare(`
     SELECT * FROM activities WHERE id = ?
   `).get(tokenRecord.activity_id);
 
@@ -188,17 +188,17 @@ export function processCoordinatorQRScan(coordinatorId, scanInput) {
   }
 
   // Fetch student assigned task if available
-  const assignment = db.prepare(`
+  const assignment = await db.prepare(`
     SELECT * FROM assignments WHERE student_id = ? AND activity_id = ?
   `).get(tokenRecord.student_id, tokenRecord.activity_id);
 
   // Check if attendance already recorded
-  const existingAttendance = db.prepare(`
+  const existingAttendance = await db.prepare(`
     SELECT * FROM attendance WHERE student_id = ? AND activity_id = ?
   `).get(tokenRecord.student_id, tokenRecord.activity_id);
 
   if (existingAttendance) {
-    db.prepare(`UPDATE qr_tokens SET status = 'USED' WHERE id = ?`).run(tokenRecord.id);
+    await db.prepare(`UPDATE qr_tokens SET status = 'USED' WHERE id = ?`).run(tokenRecord.id);
     return {
       success: false,
       isDuplicate: true,
@@ -212,15 +212,14 @@ export function processCoordinatorQRScan(coordinatorId, scanInput) {
   // 6. Record attendance atomically
   const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
 
-  db.exec('BEGIN TRANSACTION;');
-  try {
+  await db.transaction(async (tx) => {
     // Mark token as USED
-    db.prepare(`
+    await tx.prepare(`
       UPDATE qr_tokens SET status = 'USED' WHERE id = ?
     `).run(tokenRecord.id);
 
     // Insert attendance record
-    const insertResult = db.prepare(`
+    await tx.prepare(`
       INSERT INTO attendance (
         student_id, activity_id, qr_token_id, check_in_time,
         verified_hours, verified_by_coordinator_id, verification_method, status
@@ -236,32 +235,27 @@ export function processCoordinatorQRScan(coordinatorId, scanInput) {
 
     // Update assignment status if present
     if (assignment) {
-      db.prepare(`
+      await tx.prepare(`
         UPDATE assignments SET status = 'Confirmed' WHERE id = ?
       `).run(assignment.id);
     }
+  });
 
-    db.exec('COMMIT;');
-
-    return {
-      success: true,
-      isDuplicate: false,
-      message: 'Attendance Verified Successfully!',
-      verifiedData: {
-        studentName: student.full_name,
-        studentId: student.student_id,
-        courseSection: student.course_section,
-        activityName: activity.name,
-        location: activity.location,
-        checkInTime: nowStr,
-        verifiedHours: activity.service_hours,
-        assignedTask: assignment ? assignment.task_description : 'General Community Volunteer',
-        tokenId: tokenRecord.token_id,
-        verificationMethod: 'AES-256-GCM Secure QR Scan'
-      }
-    };
-  } catch (txErr) {
-    db.exec('ROLLBACK;');
-    throw txErr;
-  }
+  return {
+    success: true,
+    isDuplicate: false,
+    message: 'Attendance Verified Successfully!',
+    verifiedData: {
+      studentName: student.full_name,
+      studentId: student.student_id,
+      courseSection: student.course_section,
+      activityName: activity.name,
+      location: activity.location,
+      checkInTime: nowStr,
+      verifiedHours: activity.service_hours,
+      assignedTask: assignment ? assignment.task_description : 'General Community Volunteer',
+      tokenId: tokenRecord.token_id,
+      verificationMethod: 'AES-256-GCM Secure QR Scan'
+    }
+  };
 }

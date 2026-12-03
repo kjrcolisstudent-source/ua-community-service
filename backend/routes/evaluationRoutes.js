@@ -9,7 +9,7 @@ const router = express.Router();
  * POST /api/evaluations
  * Coordinator evaluates a volunteer across the 5 core university criteria
  */
-router.post('/', authenticateToken, requireRole(['coordinator', 'admin']), (req, res) => {
+router.post('/', authenticateToken, requireRole(['coordinator', 'admin']), async (req, res) => {
   try {
     const {
       student_id,
@@ -38,7 +38,7 @@ router.post('/', authenticateToken, requireRole(['coordinator', 'admin']), (req,
     const c = parseFloat(conduct_rating) || 5;
 
     // Check attendance: Student must have attended
-    const attendance = db.prepare(`
+    const attendance = await db.prepare(`
       SELECT * FROM attendance WHERE student_id = ? AND activity_id = ?
     `).get(student_id, activity_id);
 
@@ -52,12 +52,12 @@ router.post('/', authenticateToken, requireRole(['coordinator', 'admin']), (req,
     const overall_rating = Number(((p + t + i + q + c) / 5).toFixed(2));
 
     // Upsert evaluation
-    const existing = db.prepare(`
+    const existing = await db.prepare(`
       SELECT id FROM evaluations WHERE student_id = ? AND activity_id = ?
     `).get(student_id, activity_id);
 
     if (existing) {
-      db.prepare(`
+      await db.prepare(`
         UPDATE evaluations SET
           punctuality_rating = ?, teamwork_rating = ?, initiative_rating = ?,
           task_quality_rating = ?, conduct_rating = ?, overall_rating = ?,
@@ -77,7 +77,7 @@ router.post('/', authenticateToken, requireRole(['coordinator', 'admin']), (req,
         req.user.id, existing.id
       );
     } else {
-      db.prepare(`
+      await db.prepare(`
         INSERT INTO evaluations (
           student_id, activity_id, coordinator_id,
           punctuality_rating, teamwork_rating, initiative_rating,
@@ -96,7 +96,7 @@ router.post('/', authenticateToken, requireRole(['coordinator', 'admin']), (req,
       );
     }
 
-    logAuditEvent(req, {
+    await logAuditEvent(req, {
       action: 'VOLUNTEER_EVALUATED',
       category: 'EVALUATION',
       details: { studentId: student_id, activityId: activity_id, overall_rating }
@@ -116,11 +116,11 @@ router.post('/', authenticateToken, requireRole(['coordinator', 'admin']), (req,
  * GET /api/evaluations/my-summary
  * Student retrieves their cumulative performance evaluations and rating averages
  */
-router.get('/my-summary', authenticateToken, requireRole(['student']), (req, res) => {
+router.get('/my-summary', authenticateToken, requireRole(['student']), async (req, res) => {
   try {
     const studentId = req.user.id;
 
-    const evaluations = db.prepare(`
+    const evaluations = await db.prepare(`
       SELECT 
         e.*,
         act.name as activity_name, act.category_name, act.date as activity_date,
@@ -176,10 +176,10 @@ router.get('/my-summary', authenticateToken, requireRole(['student']), (req, res
  * GET /api/evaluations/record/:studentId/:activityId
  * Get existing evaluation record for a student in an activity
  */
-router.get('/record/:studentId/:activityId', authenticateToken, requireRole(['coordinator', 'admin']), (req, res) => {
+router.get('/record/:studentId/:activityId', authenticateToken, requireRole(['coordinator', 'admin']), async (req, res) => {
   try {
     const { studentId, activityId } = req.params;
-    const evaluation = db.prepare(`
+    const evaluation = await db.prepare(`
       SELECT * FROM evaluations WHERE student_id = ? AND activity_id = ?
     `).get(studentId, activityId);
 
