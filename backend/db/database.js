@@ -341,6 +341,37 @@ export async function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_evaluations_student ON evaluations(student_id);
     CREATE INDEX IF NOT EXISTS idx_evaluations_activity ON evaluations(activity_id);
 
+    -- 9b. Outreach / Extension Activity Evaluations (Organizer / Volunteer Instrument)
+    CREATE TABLE IF NOT EXISTS outreach_evaluations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+      evaluator_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      evaluator_name TEXT NOT NULL,
+      department TEXT,
+      involvement TEXT NOT NULL CHECK(involvement IN ('Organizer', 'Volunteer')),
+      classification TEXT NOT NULL CHECK(classification IN ('Faculty', 'Non-Teaching Personnel', 'Student', 'Guest')),
+      ind_1 INTEGER NOT NULL CHECK(ind_1 BETWEEN 1 AND 4),
+      ind_2 INTEGER NOT NULL CHECK(ind_2 BETWEEN 1 AND 4),
+      ind_3 INTEGER NOT NULL CHECK(ind_3 BETWEEN 1 AND 4),
+      ind_4 INTEGER NOT NULL CHECK(ind_4 BETWEEN 1 AND 4),
+      ind_5 INTEGER NOT NULL CHECK(ind_5 BETWEEN 1 AND 4),
+      ind_6 INTEGER NOT NULL CHECK(ind_6 BETWEEN 1 AND 4),
+      ind_7 INTEGER NOT NULL CHECK(ind_7 BETWEEN 1 AND 4),
+      ind_8 INTEGER NOT NULL CHECK(ind_8 BETWEEN 1 AND 4),
+      ind_9 INTEGER NOT NULL CHECK(ind_9 BETWEEN 1 AND 4),
+      ind_10 INTEGER NOT NULL CHECK(ind_10 BETWEEN 1 AND 4),
+      average_rating REAL NOT NULL,
+      liked_best TEXT,
+      liked_least TEXT,
+      learnings_insights TEXT,
+      suggestions_recommendations TEXT,
+      submitted_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(activity_id, evaluator_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_outreach_eval_activity ON outreach_evaluations(activity_id);
+    CREATE INDEX IF NOT EXISTS idx_outreach_eval_evaluator ON outreach_evaluations(evaluator_id);
+
     -- 10. Certificates Table
     CREATE TABLE IF NOT EXISTS certificates (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

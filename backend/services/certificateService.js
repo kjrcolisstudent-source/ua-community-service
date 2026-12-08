@@ -49,19 +49,10 @@ export async function issueCertificateForVolunteer(studentId, activityId, coordi
     throw new Error('Eligibility Incomplete: Volunteer has no verified attendance record for this activity.');
   }
 
-  // 3. Check if student has an evaluation
+  // 3. Optional legacy evaluation lookup (signatures preserved if present)
   const evaluation = await db.prepare(`
     SELECT * FROM evaluations WHERE student_id = ? AND activity_id = ?
   `).get(studentId, activityId);
-
-  // Note: For university guidelines, an evaluation must have an overall rating >= 3.0
-  if (!evaluation) {
-    throw new Error('Eligibility Incomplete: Activity coordinator has not yet submitted the performance evaluation.');
-  }
-
-  if (evaluation.overall_rating < 3.0) {
-    throw new Error(`Certificate Ineligible: Volunteer received an evaluation rating of ${evaluation.overall_rating}/5.0 (Minimum 3.0 required).`);
-  }
 
   // 4. Activity details
   const activity = await db.prepare(`SELECT * FROM activities WHERE id = ?`).get(activityId);
@@ -79,7 +70,7 @@ export async function issueCertificateForVolunteer(studentId, activityId, coordi
     issueDate: nowStr
   });
 
-  // 6. Insert certificate record (persisting signatures from evaluation)
+  // 6. Insert certificate record
   await db.prepare(`
     INSERT INTO certificates (
       certificate_id, student_id, activity_id, hours_rendered,
@@ -95,10 +86,10 @@ export async function issueCertificateForVolunteer(studentId, activityId, coordi
     attendance.verified_hours,
     nowStr,
     coordinatorId || activity.coordinator_id || 1,
-    evaluation.coordinator_signature || null,
-    evaluation.director_signature || null,
-    evaluation.coordinator_name_override || null,
-    evaluation.director_name_override || null,
+    evaluation?.coordinator_signature || null,
+    evaluation?.director_signature || null,
+    evaluation?.coordinator_name_override || null,
+    evaluation?.director_name_override || null,
     certHash
   );
 

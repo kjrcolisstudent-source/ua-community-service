@@ -26,6 +26,7 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
   const [identifier, setIdentifier] = useState('');
   const [manualNotes, setManualNotes] = useState('');
   const [submittingManual, setSubmittingManual] = useState(false);
+  const [issuingForId, setIssuingForId] = useState(null);
 
   const loadActivities = async () => {
     try {
@@ -82,6 +83,22 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
       alert('Manual check-in failed: ' + err.message);
     } finally {
       setSubmittingManual(false);
+    }
+  };
+
+  const handleIssueCert = async (studentId) => {
+    if (!selectedActivityId) return;
+    try {
+      setIssuingForId(studentId);
+      await api.issueCertificate({
+        student_id: studentId,
+        activity_id: parseInt(selectedActivityId, 10)
+      });
+      await loadRoster(selectedActivityId);
+    } catch (err) {
+      alert('Failed to issue certificate: ' + err.message);
+    } finally {
+      setIssuingForId(null);
     }
   };
 
@@ -167,7 +184,7 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
                   <th className="py-3 px-4">Check-in Timestamp</th>
                   <th className="py-3 px-4">Hours Credited</th>
                   <th className="py-3 px-4">Verification Type</th>
-                  <th className="py-3 px-4">Performance Rating</th>
+                  <th className="py-3 px-4">Certificate Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -201,26 +218,19 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
                     </td>
 
                     <td className="py-3.5 px-4">
-                      {v.overall_rating ? (
-                        <div className="flex items-center gap-1 font-bold text-amber-700">
-                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                          <span>{v.overall_rating} / 5.0</span>
-                        </div>
+                      {v.certificate_id ? (
+                        <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full text-[11px] border border-emerald-200">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Issued</span>
+                        </span>
                       ) : (
-                        <span className="text-slate-400 italic text-[11px]">Unrated</span>
+                        <span className="text-slate-400 italic text-[11px]">Ready to issue</span>
                       )}
                     </td>
 
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => onNavigateToEvaluation(v.student_id, selectedActivityId)}
-                          className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold rounded-lg text-[11px] transition"
-                        >
-                          {v.overall_rating ? 'Re-Evaluate' : 'Evaluate'}
-                        </button>
-
-                        {v.certificate_id && (
+                        {v.certificate_id ? (
                           <button
                             onClick={() => onOpenCertificate({
                               certificate_id: v.certificate_id,
@@ -235,9 +245,19 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
                               coordinator_name_override: v.coordinator_name_override,
                               director_name_override: v.director_name_override
                             })}
-                            className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold rounded-lg text-[11px] border border-amber-300 transition"
+                            className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold rounded-lg text-[11px] border border-amber-300 transition inline-flex items-center gap-1"
                           >
-                            Cert
+                            <Award className="w-3 h-3 text-amber-600" />
+                            <span>View Cert</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleIssueCert(v.student_id)}
+                            disabled={issuingForId === v.student_id}
+                            className="px-2.5 py-1 bg-ua-blue hover:bg-blue-900 text-white font-semibold rounded-lg text-[11px] transition disabled:opacity-50 inline-flex items-center gap-1"
+                          >
+                            <Award className="w-3 h-3 text-amber-300" />
+                            <span>{issuingForId === v.student_id ? 'Issuing...' : 'Issue Cert'}</span>
                           </button>
                         )}
                       </div>

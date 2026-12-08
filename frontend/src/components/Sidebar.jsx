@@ -34,9 +34,9 @@ export function Sidebar({ activeTab, setActiveTab, isOpen, onClose }) {
       { id: 'applications', label: 'My Applications', icon: ClipboardCheck },
       { id: 'qr-pass', label: 'Attendance QR Pass', icon: QrCode, highlight: true },
       { id: 'attendance', label: 'Service Record & Hours', icon: Clock },
-      { id: 'performance', label: 'Performance & Ratings', icon: Star },
+      { id: 'performance', label: 'Outreach Evaluation', icon: Star },
       { id: 'certificates', label: 'Earned Certificates', icon: Award },
-      { id: 'profile', label: 'My Profile & Skills', icon: User },
+      { id: 'profile', label: 'My Profile', icon: User },
     ];
   } else if (role === 'coordinator') {
     navItems = [
@@ -44,7 +44,7 @@ export function Sidebar({ activeTab, setActiveTab, isOpen, onClose }) {
       { id: 'qr-scanner', label: 'QR Attendance Scanner', icon: ScanLine, highlight: true },
       { id: 'applications-review', label: 'Review Applicants & Tasks', icon: ClipboardCheck },
       { id: 'attendance-roster', label: 'Activity Attendance Roster', icon: Users },
-      { id: 'evaluations', label: 'Volunteer Evaluations', icon: Star },
+      { id: 'evaluations', label: 'Outreach Evaluation', icon: Star },
       { id: 'activities', label: 'Manage Activities', icon: CalendarDays },
     ];
   } else if (role === 'admin') {

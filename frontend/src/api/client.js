@@ -89,6 +89,10 @@ export const api = {
   submitEvaluation: (data) => apiRequest('/evaluations', { method: 'POST', body: JSON.stringify(data) }),
   getMyEvaluationSummary: () => apiRequest('/evaluations/my-summary'),
   getEvaluationRecord: (studentId, activityId) => apiRequest(`/evaluations/record/${studentId}/${activityId}`),
+  getOutreachEvaluationActivities: () => apiRequest('/evaluations/outreach/activities'),
+  getMyOutreachEvaluation: (activityId) => apiRequest(`/evaluations/outreach/my/${activityId}`),
+  submitOutreachEvaluation: (data) => apiRequest('/evaluations/outreach', { method: 'POST', body: JSON.stringify(data) }),
+  getOutreachEvaluationSummary: (activityId) => apiRequest(`/evaluations/outreach/summary/${activityId}`),
 
   // Certificates
   issueCertificate: (data) => apiRequest('/certificates/issue', { method: 'POST', body: JSON.stringify(data) }),

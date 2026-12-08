@@ -14,7 +14,7 @@ import { StudentDashboard } from './pages/student/StudentDashboard';
 import { ActivityExplorer } from './pages/student/ActivityExplorer';
 import { MyApplications } from './pages/student/MyApplications';
 import { MyAttendance } from './pages/student/MyAttendance';
-import { MyPerformance } from './pages/student/MyPerformance';
+import { OutreachEvaluationPage } from './pages/shared/OutreachEvaluationPage';
 import { MyCertificates } from './pages/student/MyCertificates';
 import { ProfilePage } from './pages/student/ProfilePage';
 
@@ -23,7 +23,6 @@ import { CoordinatorDashboard } from './pages/coordinator/CoordinatorDashboard';
 import { QRScannerPage } from './pages/coordinator/QRScannerPage';
 import { ApplicationReviewPage } from './pages/coordinator/ApplicationReviewPage';
 import { AttendanceRosterPage } from './pages/coordinator/AttendanceRosterPage';
-import { EvaluationPage } from './pages/coordinator/EvaluationPage';
 
 // Admin Pages
 import { AdminDashboard } from './pages/admin/AdminDashboard';
@@ -376,7 +375,7 @@ function AppContent() {
         case 'attendance':
           return <MyAttendance onOpenCertificate={handleOpenCertificate} />;
         case 'performance':
-          return <MyPerformance />;
+          return <OutreachEvaluationPage />;
         case 'certificates':
           return (
             <MyCertificates
@@ -414,10 +413,8 @@ function AppContent() {
           );
         case 'evaluations':
           return (
-            <EvaluationPage
-              defaultStudentId={evalTarget.studentId}
+            <OutreachEvaluationPage
               defaultActivityId={evalTarget.activityId}
-              onOpenCertificate={handleOpenCertificate}
             />
           );
         case 'activities':
