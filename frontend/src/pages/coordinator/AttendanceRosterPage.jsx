@@ -184,6 +184,7 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
                   <th className="py-3 px-4">Check-in Timestamp</th>
                   <th className="py-3 px-4">Hours Credited</th>
                   <th className="py-3 px-4">Verification Type</th>
+                  <th className="py-3 px-4">Evaluation Form</th>
                   <th className="py-3 px-4">Certificate Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
@@ -218,13 +219,36 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
                     </td>
 
                     <td className="py-3.5 px-4">
+                      {v.outreach_eval_id ? (
+                        <div>
+                          <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full text-[11px] border border-emerald-200">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Passed</span>
+                          </span>
+                          {v.outreach_eval_submitted_at && (
+                            <div className="text-[10px] text-slate-400 mt-0.5">
+                              {v.outreach_eval_submitted_at.split(' ')[0]}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 font-semibold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full text-[11px] border border-amber-200">
+                          <Clock className="w-3 h-3" />
+                          <span>Pending</span>
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="py-3.5 px-4">
                       {v.certificate_id ? (
                         <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full text-[11px] border border-emerald-200">
                           <CheckCircle2 className="w-3 h-3" />
                           <span>Issued</span>
                         </span>
+                      ) : v.outreach_eval_id ? (
+                        <span className="text-blue-700 font-semibold text-[11px]">Ready to issue</span>
                       ) : (
-                        <span className="text-slate-400 italic text-[11px]">Ready to issue</span>
+                        <span className="text-slate-400 italic text-[11px]">Needs eval form</span>
                       )}
                     </td>
 
@@ -250,7 +274,7 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
                             <Award className="w-3 h-3 text-amber-600" />
                             <span>View Cert</span>
                           </button>
-                        ) : (
+                        ) : v.outreach_eval_id ? (
                           <button
                             onClick={() => handleIssueCert(v.student_id)}
                             disabled={issuingForId === v.student_id}
@@ -258,6 +282,16 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
                           >
                             <Award className="w-3 h-3 text-amber-300" />
                             <span>{issuingForId === v.student_id ? 'Issuing...' : 'Issue Cert'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled
+                            title="Student must submit their Outreach Evaluation form first"
+                            className="px-2.5 py-1 bg-slate-100 text-slate-400 font-semibold rounded-lg text-[11px] border border-slate-200 cursor-not-allowed inline-flex items-center gap-1"
+                          >
+                            <Clock className="w-3 h-3" />
+                            <span>Awaiting Eval</span>
                           </button>
                         )}
                       </div>

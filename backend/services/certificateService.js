@@ -49,7 +49,16 @@ export async function issueCertificateForVolunteer(studentId, activityId, coordi
     throw new Error('Eligibility Incomplete: Volunteer has no verified attendance record for this activity.');
   }
 
-  // 3. Optional legacy evaluation lookup (signatures preserved if present)
+  // 3. Require student to submit their Outreach Evaluation form before certificate issuance
+  const outreachEval = await db.prepare(`
+    SELECT id FROM outreach_evaluations WHERE activity_id = ? AND evaluator_id = ?
+  `).get(activityId, studentId);
+
+  if (!outreachEval) {
+    throw new Error('Eligibility Incomplete: Student has not yet submitted their Outreach Evaluation form for this activity.');
+  }
+
+  // Optional legacy evaluation lookup (signatures preserved if present)
   const evaluation = await db.prepare(`
     SELECT * FROM evaluations WHERE student_id = ? AND activity_id = ?
   `).get(studentId, activityId);
