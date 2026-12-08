@@ -429,7 +429,7 @@ router.post('/outreach', authenticateToken, requireRole(['student', 'coordinator
 router.get('/outreach/summary/:activityId', authenticateToken, requireRole(['coordinator', 'admin']), async (req, res) => {
   try {
     const responses = await db.prepare(`
-      SELECT oe.*, u.role as account_role, u.email as account_email
+      SELECT oe.*, u.role as account_role, u.email as account_email, u.student_id as student_code
       FROM outreach_evaluations oe
       JOIN users u ON oe.evaluator_id = u.id
       WHERE oe.activity_id = ?
@@ -443,6 +443,8 @@ router.get('/outreach/summary/:activityId', authenticateToken, requireRole(['coo
         organizerCount: 0,
         volunteerCount: 0,
         overallAverage: 0,
+        volunteerAverage: 0,
+        organizerAverage: 0,
         indicatorAverages: Array(10).fill(0),
         responses: []
       });
@@ -458,11 +460,20 @@ router.get('/outreach/summary/:activityId', authenticateToken, requireRole(['coo
       (responses.reduce((acc, r) => acc + (Number(r.average_rating) || 0), 0) / total).toFixed(2)
     );
 
+    const organizers = responses.filter((r) => r.involvement === 'Organizer');
+    const volunteers = responses.filter((r) => r.involvement === 'Volunteer');
+    const avgOf = (list) =>
+      list.length > 0
+        ? Number((list.reduce((acc, r) => acc + (Number(r.average_rating) || 0), 0) / list.length).toFixed(2))
+        : 0;
+
     res.json({
       totalResponses: total,
-      organizerCount: responses.filter((r) => r.involvement === 'Organizer').length,
-      volunteerCount: responses.filter((r) => r.involvement === 'Volunteer').length,
+      organizerCount: organizers.length,
+      volunteerCount: volunteers.length,
       overallAverage,
+      volunteerAverage: avgOf(volunteers),
+      organizerAverage: avgOf(organizers),
       indicatorAverages,
       responses
     });

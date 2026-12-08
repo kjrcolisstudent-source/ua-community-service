@@ -33,7 +33,14 @@ const OUTREACH_INDICATORS = [
 
 const CLASSIFICATIONS = ['Faculty', 'Non-Teaching Personnel', 'Student', 'Guest'];
 
-export function OutreachEvaluationPage({ defaultActivityId = null }) {
+const RATING_BADGE_COLORS = {
+  4: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  3: 'bg-blue-50 text-blue-700 border-blue-200',
+  2: 'bg-amber-50 text-amber-700 border-amber-200',
+  1: 'bg-red-50 text-red-700 border-red-200'
+};
+
+export function OutreachEvaluationPage({ defaultActivityId = null, defaultView = null }) {
   const { user, isCoordinator, isAdmin } = useAuth();
   const isStaff = isCoordinator || isAdmin;
 
@@ -42,7 +49,8 @@ export function OutreachEvaluationPage({ defaultActivityId = null }) {
     defaultActivityId ? String(defaultActivityId) : ''
   );
   const [loading, setLoading] = useState(true);
-  const [activeView, setActiveView] = useState('form'); // 'form' or 'summary' (staff only)
+  const [activeView, setActiveView] = useState(defaultView || (isAdmin ? 'summary' : 'form')); // 'form' or 'summary' (staff only)
+  const [respondentFilter, setRespondentFilter] = useState('all'); // 'all' | 'students' | 'organizers'
 
   // Instrument Header Fields (Page 1 of PDF)
   const [evaluatorName, setEvaluatorName] = useState(user?.full_name || '');
@@ -138,6 +146,15 @@ export function OutreachEvaluationPage({ defaultActivityId = null }) {
   const currentAverage = Number(
     (indicators.reduce((sum, v) => sum + Number(v || 0), 0) / 10).toFixed(2)
   );
+  const filteredResponses = (summaryData?.responses || []).filter((r) => {
+    if (respondentFilter === 'students') {
+      return r.involvement === 'Volunteer' || r.classification === 'Student' || r.account_role === 'student';
+    }
+    if (respondentFilter === 'organizers') {
+      return r.involvement === 'Organizer';
+    }
+    return true;
+  });
 
   const handleRatingChange = (idx, value) => {
     setIndicators((prev) => {
@@ -181,7 +198,7 @@ export function OutreachEvaluationPage({ defaultActivityId = null }) {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className={`space-y-6 mx-auto ${activeView === 'summary' ? 'max-w-5xl' : 'max-w-4xl'}`}>
       {/* Page Header */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -294,6 +311,9 @@ export function OutreachEvaluationPage({ defaultActivityId = null }) {
                   <div className="text-3xl font-black mt-1">
                     {summaryData.overallAverage} <span className="text-sm font-semibold text-blue-200">/ 4.0</span>
                   </div>
+                  <div className="text-[11px] text-blue-200 mt-1">
+                    Volunteers Avg: {summaryData.volunteerAverage ?? 0} • Organizers Avg: {summaryData.organizerAverage ?? 0}
+                  </div>
                 </div>
 
                 <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
@@ -349,6 +369,115 @@ export function OutreachEvaluationPage({ defaultActivityId = null }) {
                 </div>
               </div>
 
+              {/* Per-Student / Individual Respondent Rating Breakdown */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">
+                      Individual Student &amp; Respondent Rating Results
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      View each student&apos;s rating across Indicators #1–#10 and their overall mean score.
+                    </p>
+                  </div>
+
+                  <div className="flex bg-slate-100 p-1 rounded-xl gap-1 w-fit text-[11px] font-bold">
+                    {[
+                      { id: 'all', label: `All (${summaryData.responses.length})` },
+                      {
+                        id: 'students',
+                        label: `Students / Volunteers (${summaryData.responses.filter((r) => r.involvement === 'Volunteer' || r.classification === 'Student' || r.account_role === 'student').length})`
+                      },
+                      {
+                        id: 'organizers',
+                        label: `Organizers (${summaryData.responses.filter((r) => r.involvement === 'Organizer').length})`
+                      }
+                    ].map((tab) => (
+                      <button
+                        type="button"
+                        key={tab.id}
+                        onClick={() => setRespondentFilter(tab.id)}
+                        className={`px-2.5 py-1 rounded-lg transition ${
+                          respondentFilter === tab.id
+                            ? 'bg-white text-ua-blue shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {filteredResponses.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    No evaluation records match the selected filter.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-500 uppercase font-bold text-[10px] tracking-wider border-b border-slate-100">
+                        <tr>
+                          <th className="py-3 px-4">Student / Respondent</th>
+                          <th className="py-3 px-3">Role &amp; Dept</th>
+                          {OUTREACH_INDICATORS.map((label, idx) => (
+                            <th
+                              key={idx}
+                              className="py-3 px-1.5 text-center"
+                              title={`Indicator ${idx + 1}: ${label}`}
+                            >
+                              #{idx + 1}
+                            </th>
+                          ))}
+                          <th className="py-3 px-4 text-right">Mean</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredResponses.map((r) => (
+                          <tr key={r.id} className="hover:bg-slate-50/70 transition">
+                            <td className="py-3 px-4">
+                              <div className="font-bold text-slate-900">{r.evaluator_name}</div>
+                              <div className="text-[10px] text-slate-400 font-mono">
+                                {r.student_code ? `${r.student_code} • ` : ''}
+                                {r.account_email}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className="inline-block px-2 py-0.5 rounded-full bg-blue-50 text-ua-blue font-bold text-[10px] border border-blue-200">
+                                {r.involvement} • {r.classification}
+                              </span>
+                              {r.department && (
+                                <div className="text-[10px] text-slate-500 mt-0.5">{r.department}</div>
+                              )}
+                            </td>
+                            {Array.from({ length: 10 }, (_, idx) => {
+                              const val = Number(r[`ind_${idx + 1}`]) || 0;
+                              const colorCls =
+                                RATING_BADGE_COLORS[val] || 'bg-slate-50 text-slate-700 border-slate-200';
+                              return (
+                                <td key={idx} className="py-3 px-1 text-center">
+                                  <span
+                                    className={`inline-flex items-center justify-center w-6 h-6 rounded-lg font-bold text-[11px] border ${colorCls}`}
+                                    title={`#${idx + 1} (${OUTREACH_INDICATORS[idx]}): ${val}/4`}
+                                  >
+                                    {val}
+                                  </span>
+                                </td>
+                              );
+                            })}
+                            <td className="py-3 px-4 text-right">
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-extrabold text-[11px] border border-emerald-200">
+                                {Number(r.average_rating).toFixed(2)} / 4.0
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
               {/* Individual Narrative Responses */}
               <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm space-y-4">
                 <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
@@ -356,11 +485,16 @@ export function OutreachEvaluationPage({ defaultActivityId = null }) {
                   <span>Submitted Organizer & Volunteer Narrative Responses</span>
                 </h3>
                 <div className="space-y-4">
-                  {summaryData.responses.map((r) => (
+                  {filteredResponses.map((r) => (
                     <div key={r.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <span className="font-bold text-slate-900">{r.evaluator_name}</span>
+                          {r.student_code && (
+                            <span className="ml-2 font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-slate-200 text-slate-600">
+                              {r.student_code}
+                            </span>
+                          )}
                           {r.department && <span className="text-slate-500"> • {r.department}</span>}
                         </div>
                         <div className="flex items-center gap-2">
@@ -371,6 +505,27 @@ export function OutreachEvaluationPage({ defaultActivityId = null }) {
                             Avg: {Number(r.average_rating).toFixed(2)} / 4.0
                           </span>
                         </div>
+                      </div>
+
+                      {/* Indicator Ratings Strip */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+                          Ratings:
+                        </span>
+                        {Array.from({ length: 10 }, (_, idx) => {
+                          const val = Number(r[`ind_${idx + 1}`]) || 0;
+                          const colorCls =
+                            RATING_BADGE_COLORS[val] || 'bg-white text-slate-700 border-slate-200';
+                          return (
+                            <span
+                              key={idx}
+                              className={`px-1.5 py-0.5 rounded-md font-bold text-[10px] border ${colorCls}`}
+                              title={`#${idx + 1}: ${OUTREACH_INDICATORS[idx]}`}
+                            >
+                              #{idx + 1}: {val}
+                            </span>
+                          );
+                        })}
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-[11px]">

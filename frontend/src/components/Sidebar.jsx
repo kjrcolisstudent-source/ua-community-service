@@ -52,6 +52,7 @@ export function Sidebar({ activeTab, setActiveTab, isOpen, onClose }) {
       { id: 'dashboard', label: 'Executive Analytics', icon: LayoutDashboard },
       { id: 'activity-management', label: 'Activity Management', icon: CalendarDays },
       { id: 'applications-review', label: 'Review Applicants & Consent', icon: ClipboardCheck },
+      { id: 'evaluations', label: 'Outreach Evaluation & Results', icon: Star },
       { id: 'user-management', label: 'Student & Staff Accounts', icon: Users },
       { id: 'qr-scanner', label: 'QR Attendance Scanner', icon: ScanLine },
       { id: 'security-center', label: 'Security & Cryptography', icon: Lock, badge: 'AES-256' },

@@ -432,6 +432,13 @@ function AppContent() {
           return <ActivityManagement />;
         case 'applications-review':
           return <ApplicationReviewPage />;
+        case 'evaluations':
+          return (
+            <OutreachEvaluationPage
+              defaultActivityId={evalTarget.activityId}
+              defaultView="summary"
+            />
+          );
         case 'user-management':
           return <UserManagement />;
         case 'qr-scanner':
