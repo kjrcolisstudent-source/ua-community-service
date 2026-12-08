@@ -17,9 +17,13 @@ export async function apiRequest(endpoint, options = {}) {
     headers
   });
 
-  // Handle file downloads (PDF, CSV)
+  // Handle file downloads (PDF, CSV, Images)
   const contentType = response.headers.get('content-type') || '';
-  if (contentType.includes('application/pdf') || contentType.includes('text/csv')) {
+  if (
+    contentType.includes('application/pdf') ||
+    contentType.includes('text/csv') ||
+    contentType.startsWith('image/')
+  ) {
     if (!response.ok) {
       const errText = await response.text();
       throw new Error(errText || 'File download request failed');
@@ -69,6 +73,10 @@ export const api = {
   createActivity: (data) => apiRequest('/activities', { method: 'POST', body: JSON.stringify(data) }),
   updateActivity: (id, data) => apiRequest(`/activities/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteActivity: (id) => apiRequest(`/activities/${id}`, { method: 'DELETE' }),
+  downloadDefaultParentConsentBlob: (preview = false) =>
+    apiRequest(`/activities/default-parent-consent${preview ? '?preview=1' : ''}`),
+  downloadActivityParentConsentBlob: (activityId, preview = false) =>
+    apiRequest(`/activities/${activityId}/parent-consent${preview ? '?preview=1' : ''}`),
 
   // Applications
   applyForActivity: (data) => apiRequest('/applications', { method: 'POST', body: JSON.stringify(data) }),
@@ -76,6 +84,10 @@ export const api = {
   getActivityApplications: (activityId) => apiRequest(`/applications/activity/${activityId}`),
   reviewApplication: (id, data) => apiRequest(`/applications/${id}/review`, { method: 'PUT', body: JSON.stringify(data) }),
   assignTask: (id, task_description) => apiRequest(`/applications/${id}/assign-task`, { method: 'PUT', body: JSON.stringify({ task_description }) }),
+  uploadApplicationParentConsent: (id, data) =>
+    apiRequest(`/applications/${id}/parent-consent`, { method: 'PUT', body: JSON.stringify(data) }),
+  downloadApplicationParentConsentBlob: (id, download = false) =>
+    apiRequest(`/applications/${id}/parent-consent${download ? '?download=1' : ''}`),
   withdrawApplication: (id) => apiRequest(`/applications/${id}`, { method: 'DELETE' }),
 
   // Attendance & QR

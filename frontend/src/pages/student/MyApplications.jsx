@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
+import { readFileAsDataUrl, saveBlobAsFile } from '../../utils/fileHelpers';
 import { 
   ClipboardCheck, 
   Clock, 
@@ -10,7 +11,11 @@ import {
   AlertCircle, 
   XCircle, 
   RefreshCw,
-  Trash2
+  Trash2,
+  FileCheck2,
+  FileWarning,
+  Download,
+  Upload
 } from 'lucide-react';
 
 export function MyApplications({ onOpenQR }) {
@@ -40,6 +45,44 @@ export function MyApplications({ onOpenQR }) {
       loadApplications();
     } catch (err) {
       alert('Withdrawal failed: ' + err.message);
+    }
+  };
+
+  const handleDownloadBlankConsent = async (app) => {
+    try {
+      const blob = await api.downloadActivityParentConsentBlob(app.activity_id, false);
+      saveBlobAsFile(blob, app.activity_consent_filename || 'UA-Parent-Consent-Slip.pdf');
+    } catch (err) {
+      alert('Failed to download Parent Consent PDF: ' + err.message);
+    }
+  };
+
+  const handleDownloadSubmittedConsent = async (app) => {
+    try {
+      const blob = await api.downloadApplicationParentConsentBlob(app.id, true);
+      saveBlobAsFile(blob, app.parent_consent_filename || 'submitted-parent-consent.pdf');
+    } catch (err) {
+      alert('Failed to download submitted file: ' + err.message);
+    }
+  };
+
+  const handleUploadConsentForPending = async (appId, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      alert('File must be 5 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      await api.uploadApplicationParentConsent(appId, {
+        parent_consent_filename: file.name,
+        parent_consent_data: dataUrl
+      });
+      loadApplications();
+    } catch (err) {
+      alert('Consent upload failed: ' + err.message);
     }
   };
 
@@ -133,6 +176,63 @@ export function MyApplications({ onOpenQR }) {
                       {app.service_hours} Service Hours
                     </span>
                   </div>
+
+                  {/* Parent Consent Status */}
+                  {app.activity_consent_required && (
+                    <div className={`p-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                      app.parent_consent_submitted
+                        ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                    }`}>
+                      <div className="flex items-center gap-2 min-w-0">
+                        {app.parent_consent_submitted ? (
+                          <FileCheck2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        ) : (
+                          <FileWarning className="w-4 h-4 text-amber-600 shrink-0" />
+                        )}
+                        <span className="font-semibold truncate">
+                          {app.parent_consent_submitted
+                            ? `Parent Consent Passed: ${app.parent_consent_filename}`
+                            : 'Parent Consent Missing — Please upload signed PDF before approval'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadBlankConsent(app)}
+                          className="px-2.5 py-1 bg-white hover:bg-blue-50 text-ua-blue border border-blue-200 rounded-lg font-bold text-[11px] inline-flex items-center gap-1"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>Slip PDF</span>
+                        </button>
+
+                        {app.parent_consent_submitted && (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadSubmittedConsent(app)}
+                            className="px-2.5 py-1 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg font-bold text-[11px] inline-flex items-center gap-1"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>My Upload</span>
+                          </button>
+                        )}
+
+                        {isPending && (
+                          <label className="px-2.5 py-1 bg-ua-blue hover:bg-blue-900 text-white rounded-lg font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer">
+                            <Upload className="w-3 h-3" />
+                            <span>{app.parent_consent_submitted ? 'Replace' : 'Upload Signed'}</span>
+                            <input
+                              type="file"
+                              accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
+                              onChange={(e) => handleUploadConsentForPending(app.id, e)}
+                              className="hidden"
+                            />
+                          </label>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Assigned Task Banner */}
                   {isApproved && app.task_description && (

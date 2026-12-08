@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
 import { ActivityCard } from '../../components/ActivityCard';
+import { readFileAsDataUrl, saveBlobAsFile } from '../../utils/fileHelpers';
 import { 
   Search, 
   Filter, 
@@ -10,7 +11,10 @@ import {
   X, 
   Send,
   AlertCircle,
-  CheckCircle2
+  CheckCircle2,
+  FileText,
+  Download,
+  Upload
 } from 'lucide-react';
 
 export function ActivityExplorer({ onOpenQR }) {
@@ -25,6 +29,10 @@ export function ActivityExplorer({ onOpenQR }) {
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [selectedActivity, setSelectedActivity] = useState(null);
   const [statement, setStatement] = useState('');
+  const [consentFileName, setConsentFileName] = useState('');
+  const [consentFileData, setConsentFileData] = useState('');
+  const [consentError, setConsentError] = useState('');
+  const [downloadingConsent, setDownloadingConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [applySuccessMessage, setApplySuccessMessage] = useState('');
 
@@ -66,22 +74,76 @@ export function ActivityExplorer({ onOpenQR }) {
   const handleOpenApply = (activity) => {
     setSelectedActivity(activity);
     setStatement('I am eager to contribute my skills and dedication to this community extension project.');
+    setConsentFileName('');
+    setConsentFileData('');
+    setConsentError('');
     setApplySuccessMessage('');
     setApplyModalOpen(true);
+  };
+
+  const handleDownloadConsentForm = async () => {
+    if (!selectedActivity) return;
+    try {
+      setDownloadingConsent(true);
+      const blob = await api.downloadActivityParentConsentBlob(selectedActivity.id, false);
+      saveBlobAsFile(blob, selectedActivity.parent_consent_filename || 'UA-Parent-Consent-Slip.pdf');
+    } catch (err) {
+      alert('Failed to download Parent Consent PDF: ' + err.message);
+    } finally {
+      setDownloadingConsent(false);
+    }
+  };
+
+  const handleStudentConsentUpload = async (e) => {
+    const file = e.target.files?.[0];
+    setConsentError('');
+    if (!file) return;
+
+    const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+    const isPdfByExt = file.name.toLowerCase().endsWith('.pdf');
+    if (!allowed.includes(file.type) && !isPdfByExt) {
+      setConsentError('Please upload a PDF (.pdf) or image (JPG, PNG, WEBP) of your signed Parent Consent.');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setConsentError('File size must be 5 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setConsentFileName(file.name);
+      setConsentFileData(dataUrl);
+    } catch (err) {
+      setConsentError(err.message);
+    }
   };
 
   const handleSubmitApplication = async (e) => {
     e.preventDefault();
     if (!selectedActivity) return;
 
+    const consentRequired = selectedActivity.parent_consent_required !== false;
+    if (consentRequired && !consentFileData) {
+      setConsentError('Please download the Parent Consent PDF, have it signed, and upload it before joining.');
+      return;
+    }
+
     try {
       setSubmitting(true);
       await api.applyForActivity({
         activity_id: selectedActivity.id,
-        statement_of_interest: statement
+        statement_of_interest: statement,
+        ...(consentFileData ? {
+          parent_consent_filename: consentFileName,
+          parent_consent_data: consentFileData
+        } : {})
       });
 
-      setApplySuccessMessage('Application submitted successfully! It is now pending coordinator review.');
+      setApplySuccessMessage('Application and signed Parent Consent submitted! It is now pending coordinator review.');
       setTimeout(() => {
         setApplyModalOpen(false);
         loadActivities();
@@ -206,7 +268,7 @@ export function ActivityExplorer({ onOpenQR }) {
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSubmitApplication} className="p-6 space-y-4">
+            <form onSubmit={handleSubmitApplication} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
               {applySuccessMessage ? (
                 <div className="py-6 text-center space-y-2">
                   <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto animate-bounce" />
@@ -221,6 +283,69 @@ export function ActivityExplorer({ onOpenQR }) {
                     <div className="text-slate-600">{selectedActivity.date} • {selectedActivity.location}</div>
                     <div className="text-slate-600">Hours: {selectedActivity.service_hours} hrs</div>
                   </div>
+
+                  {/* Parent Consent Download & Upload */}
+                  {selectedActivity.parent_consent_required !== false && (
+                    <div className="p-4 bg-blue-50/70 rounded-2xl border border-blue-200 space-y-3 text-xs">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2">
+                          <FileText className="w-4 h-4 text-ua-blue shrink-0 mt-0.5" />
+                          <div>
+                            <div className="font-bold text-slate-900">
+                              Parent Consent Slip Required Before Joining
+                            </div>
+                            <p className="text-[11px] text-slate-600 mt-0.5">
+                              1. Download the official PDF form, have your parent/guardian sign it, then 2. Upload the signed file below.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleDownloadConsentForm}
+                          disabled={downloadingConsent}
+                          className="px-3.5 py-2 bg-ua-blue hover:bg-blue-900 text-white font-bold rounded-xl text-[11px] inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{downloadingConsent ? 'Downloading...' : 'Download Parent Consent PDF'}</span>
+                        </button>
+                      </div>
+
+                      <div className="bg-white rounded-xl p-3 border border-blue-100 space-y-2">
+                        <label className="block font-bold text-slate-700 text-[11px]">
+                          Upload Signed Parent Consent (PDF or Image) <span className="text-red-500">*</span>
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-xl text-[11px] inline-flex items-center gap-1.5 cursor-pointer border border-slate-200 transition">
+                            <Upload className="w-3.5 h-3.5 text-ua-blue" />
+                            <span>{consentFileName ? 'Change File' : 'Choose Signed PDF / Photo'}</span>
+                            <input
+                              type="file"
+                              accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
+                              onChange={handleStudentConsentUpload}
+                              className="hidden"
+                            />
+                          </label>
+
+                          {consentFileName && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              <span className="truncate max-w-[200px]">{consentFileName}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {consentError && (
+                          <div className="text-[11px] font-semibold text-red-600 flex items-center gap-1.5">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{consentError}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Skills Match Summary */}
                   {selectedActivity.matchPercentage > 0 && (

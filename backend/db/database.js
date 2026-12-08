@@ -235,6 +235,9 @@ export async function initSchema() {
       required_tasks TEXT DEFAULT '[]',
       coordinator_id INTEGER REFERENCES users(id),
       coordinator_name TEXT,
+      parent_consent_required INTEGER NOT NULL DEFAULT 1,
+      parent_consent_filename TEXT,
+      parent_consent_pdf_data TEXT,
       status TEXT NOT NULL DEFAULT 'Published' CHECK(status IN ('Draft', 'Published', 'Full', 'Ongoing', 'Completed', 'Cancelled')),
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -251,6 +254,10 @@ export async function initSchema() {
       activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
       status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Rejected', 'Cancelled')),
       statement_of_interest TEXT,
+      parent_consent_filename TEXT,
+      parent_consent_mime TEXT,
+      parent_consent_data TEXT,
+      parent_consent_submitted_at TEXT,
       reviewed_by INTEGER REFERENCES users(id),
       review_notes TEXT,
       applied_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -433,6 +440,31 @@ export async function initSchema() {
         ALTER TABLE certificates ADD COLUMN coordinator_name_override TEXT;
         ALTER TABLE certificates ADD COLUMN director_name_override TEXT;
       `);
+    }
+
+    const actCols = (await db.prepare('PRAGMA table_info(activities)').all()).map(c => c.name);
+    if (!actCols.includes('parent_consent_required')) {
+      await db.exec(`ALTER TABLE activities ADD COLUMN parent_consent_required INTEGER NOT NULL DEFAULT 1;`);
+    }
+    if (!actCols.includes('parent_consent_filename')) {
+      await db.exec(`ALTER TABLE activities ADD COLUMN parent_consent_filename TEXT;`);
+    }
+    if (!actCols.includes('parent_consent_pdf_data')) {
+      await db.exec(`ALTER TABLE activities ADD COLUMN parent_consent_pdf_data TEXT;`);
+    }
+
+    const appCols = (await db.prepare('PRAGMA table_info(applications)').all()).map(c => c.name);
+    if (!appCols.includes('parent_consent_filename')) {
+      await db.exec(`ALTER TABLE applications ADD COLUMN parent_consent_filename TEXT;`);
+    }
+    if (!appCols.includes('parent_consent_mime')) {
+      await db.exec(`ALTER TABLE applications ADD COLUMN parent_consent_mime TEXT;`);
+    }
+    if (!appCols.includes('parent_consent_data')) {
+      await db.exec(`ALTER TABLE applications ADD COLUMN parent_consent_data TEXT;`);
+    }
+    if (!appCols.includes('parent_consent_submitted_at')) {
+      await db.exec(`ALTER TABLE applications ADD COLUMN parent_consent_submitted_at TEXT;`);
     }
   } catch (migErr) {
     console.warn('Migration note:', migErr.message);

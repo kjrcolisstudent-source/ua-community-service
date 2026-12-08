@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { api } from '../api/client';
+import { saveBlobAsFile } from '../utils/fileHelpers';
 import { 
   Calendar, 
   Clock, 
@@ -10,11 +12,26 @@ import {
   CheckCircle2, 
   AlertCircle,
   QrCode,
-  Tag
+  Tag,
+  FileText,
+  Download
 } from 'lucide-react';
 
 export function ActivityCard({ activity, onApply, onViewQR, isStudent = false }) {
   const [showMatchDetails, setShowMatchDetails] = useState(false);
+  const [downloadingConsent, setDownloadingConsent] = useState(false);
+
+  const handleDownloadConsent = async () => {
+    try {
+      setDownloadingConsent(true);
+      const blob = await api.downloadActivityParentConsentBlob(activity.id, false);
+      saveBlobAsFile(blob, activity.parent_consent_filename || 'UA-Parent-Consent-Slip.pdf');
+    } catch (err) {
+      alert('Failed to download Parent Consent PDF: ' + err.message);
+    } finally {
+      setDownloadingConsent(false);
+    }
+  };
 
   const isFull = activity.volunteers_assigned >= activity.volunteers_required;
   const isPast = new Date(activity.date) < new Date();
@@ -90,6 +107,25 @@ export function ActivityCard({ activity, onApply, onViewQR, isStudent = false })
         <p className="mt-3 text-xs text-slate-600 line-clamp-2 leading-relaxed">
           {activity.description}
         </p>
+
+        {/* Parent Consent PDF Indicator */}
+        {activity.parent_consent_required !== false && (
+          <div className="mt-3 p-2 bg-blue-50/70 border border-blue-100 rounded-xl flex items-center justify-between gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-ua-blue">
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>Parent Consent PDF Required</span>
+            </span>
+            <button
+              type="button"
+              onClick={handleDownloadConsent}
+              disabled={downloadingConsent}
+              className="px-2 py-1 bg-white hover:bg-blue-100 text-ua-blue border border-blue-200 rounded-lg font-bold inline-flex items-center gap-1 transition disabled:opacity-50"
+            >
+              <Download className="w-3 h-3" />
+              <span>{downloadingConsent ? '...' : 'PDF'}</span>
+            </button>
+          </div>
+        )}
 
         {/* Match Breakdown Expandable Section */}
         {showMatchDetails && activity.matchReasons && (

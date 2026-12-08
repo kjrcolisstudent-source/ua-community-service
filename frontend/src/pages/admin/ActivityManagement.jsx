@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
+import { readFileAsDataUrl, saveBlobAsFile } from '../../utils/fileHelpers';
 import { 
   CalendarDays, 
   Plus, 
@@ -11,7 +12,11 @@ import {
   AlertCircle, 
   X, 
   Save,
-  Users
+  Users,
+  FileText,
+  Download,
+  Upload,
+  RotateCcw
 } from 'lucide-react';
 
 export function ActivityManagement() {
@@ -37,6 +42,10 @@ export function ActivityManagement() {
   const [applicationDeadline, setApplicationDeadline] = useState('');
   const [tasksInput, setTasksInput] = useState('');
   const [status, setStatus] = useState('Published');
+  const [parentConsentRequired, setParentConsentRequired] = useState(true);
+  const [consentFileName, setConsentFileName] = useState('UA-Parent-Consent-Slip.pdf');
+  const [consentPdfData, setConsentPdfData] = useState('');
+  const [resetToDefaultConsent, setResetToDefaultConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const loadActivities = async () => {
@@ -78,6 +87,10 @@ export function ActivityManagement() {
     setApplicationDeadline(new Date().toISOString().split('T')[0]);
     setTasksInput('Volunteer Registration Desk\nLogistics & Supply Packing\nTriage Assistance');
     setStatus('Published');
+    setParentConsentRequired(true);
+    setConsentFileName('UA-Parent-Consent-Slip.pdf');
+    setConsentPdfData('');
+    setResetToDefaultConsent(false);
     setModalOpen(true);
   };
 
@@ -95,7 +108,45 @@ export function ActivityManagement() {
     setApplicationDeadline(act.application_deadline);
     setTasksInput((act.required_tasks || []).join('\n'));
     setStatus(act.status);
+    setParentConsentRequired(act.parent_consent_required !== false);
+    setConsentFileName(act.parent_consent_filename || 'UA-Parent-Consent-Slip.pdf');
+    setConsentPdfData('');
+    setResetToDefaultConsent(false);
     setModalOpen(true);
+  };
+
+  const handleConsentFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      alert('Please select a PDF file (.pdf) for the Parent Consent form.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert('PDF file must be 5 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setConsentFileName(file.name);
+      setConsentPdfData(dataUrl);
+      setResetToDefaultConsent(false);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleDownloadConsentPreview = async (actId = null, fileName = 'UA-Parent-Consent-Slip.pdf') => {
+    try {
+      const blob = actId && !consentPdfData && !resetToDefaultConsent
+        ? await api.downloadActivityParentConsentBlob(actId, false)
+        : await api.downloadDefaultParentConsentBlob(false);
+      saveBlobAsFile(blob, fileName || 'UA-Parent-Consent-Slip.pdf');
+    } catch (err) {
+      alert('Unable to download Parent Consent PDF: ' + err.message);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -120,7 +171,13 @@ export function ActivityManagement() {
       application_deadline: applicationDeadline,
       required_skills: [],
       required_tasks: tasksArray,
-      status
+      status,
+      parent_consent_required: parentConsentRequired,
+      ...(consentPdfData ? {
+        parent_consent_filename: consentFileName,
+        parent_consent_pdf_data: consentPdfData
+      } : {}),
+      ...(resetToDefaultConsent ? { reset_to_default_consent_pdf: true } : {})
     };
 
     try {
@@ -228,7 +285,20 @@ export function ActivityManagement() {
                   <tr key={act.id} className="hover:bg-slate-50/60 transition">
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-900">{act.name}</div>
-                      <div className="font-mono text-[10px] text-slate-400">{act.activity_code}</div>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className="font-mono text-[10px] text-slate-400">{act.activity_code}</span>
+                        {act.parent_consent_required !== false && (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadConsentPreview(act.id, act.parent_consent_filename)}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-ua-blue text-[10px] font-semibold border border-blue-200 transition"
+                            title="Download attached Parent Consent PDF"
+                          >
+                            <FileText className="w-2.5 h-2.5" />
+                            <span>Parent Consent PDF</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
 
                     <td className="py-3.5 px-4">
@@ -473,6 +543,85 @@ export function ActivityManagement() {
                     placeholder="Triage Desk Assistance&#10;Patient Queue Flow&#10;Medicine Pack Dispensing"
                     className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px] focus:ring-2 focus:ring-ua-navy focus:bg-white"
                   />
+                </div>
+
+                {/* Parent Consent PDF */}
+                <div className="sm:col-span-2 p-4 bg-blue-50/60 border border-blue-200/80 rounded-2xl space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-ua-blue shrink-0" />
+                      <div>
+                        <div className="font-bold text-slate-900">Parent Consent Slip (PDF)</div>
+                        <div className="text-[11px] text-slate-500">
+                          Students download this PDF, get it signed, and upload it before joining.
+                        </div>
+                      </div>
+                    </div>
+
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={parentConsentRequired}
+                        onChange={(e) => setParentConsentRequired(e.target.checked)}
+                        className="w-4 h-4 rounded border-slate-300 text-ua-blue focus:ring-ua-navy"
+                      />
+                      <span className="font-bold text-slate-700">Required</span>
+                    </label>
+                  </div>
+
+                  {parentConsentRequired && (
+                    <div className="bg-white rounded-xl p-3 border border-blue-100 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span className="font-semibold text-slate-700 truncate">
+                            {consentPdfData
+                              ? `Custom PDF selected: ${consentFileName}`
+                              : editingActivity?.has_custom_consent_pdf && !resetToDefaultConsent
+                              ? `Custom PDF attached: ${consentFileName}`
+                              : 'Official UA Parent Consent Slip PDF (Default Attached)'}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadConsentPreview(editingActivity?.id, consentFileName)}
+                          className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-ua-blue font-bold rounded-lg text-[11px] inline-flex items-center gap-1.5 transition"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Download PDF</span>
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+                        <label className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Upload Different PDF (Optional)</span>
+                          <input
+                            type="file"
+                            accept=".pdf,application/pdf"
+                            onChange={handleConsentFileChange}
+                            className="hidden"
+                          />
+                        </label>
+
+                        {(consentPdfData || (editingActivity?.has_custom_consent_pdf && !resetToDefaultConsent)) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConsentPdfData('');
+                              setConsentFileName('UA-Parent-Consent-Slip.pdf');
+                              setResetToDefaultConsent(true);
+                            }}
+                            className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold rounded-lg text-[11px] inline-flex items-center gap-1 transition"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Use Default UA Slip</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
               </div>

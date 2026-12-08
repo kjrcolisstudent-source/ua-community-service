@@ -430,6 +430,8 @@ function AppContent() {
           return <AdminDashboard setActiveTab={setActiveTab} />;
         case 'activity-management':
           return <ActivityManagement />;
+        case 'applications-review':
+          return <ApplicationReviewPage />;
         case 'user-management':
           return <UserManagement />;
         case 'qr-scanner':

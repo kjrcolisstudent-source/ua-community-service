@@ -3,8 +3,43 @@ import { db } from '../db/database.js';
 import { authenticateToken, optionalAuth, requireRole } from '../middleware/auth.js';
 import { rankActivitiesForStudent, calculateActivityMatch } from '../services/matchingService.js';
 import { logAuditEvent } from '../middleware/audit.js';
+import {
+  ACTIVITY_CONSENT_MIMES,
+  DEFAULT_PARENT_CONSENT_FILENAME,
+  loadDefaultConsentBuffer,
+  parseUploadedConsentFile,
+  sendBinaryDocument
+} from '../services/consentFileHelper.js';
 
 const router = express.Router();
+
+const ACTIVITY_PUBLIC_COLUMNS = `
+  a.id, a.activity_code, a.name, a.description, a.category_id, a.category_name,
+  a.date, a.start_time, a.end_time, a.service_hours, a.location,
+  a.volunteers_required, a.volunteers_assigned, a.application_deadline,
+  a.required_skills, a.required_tasks, a.coordinator_id, a.coordinator_name,
+  a.status, a.created_at,
+  COALESCE(a.parent_consent_required, 1) as parent_consent_required,
+  COALESCE(a.parent_consent_filename, '${DEFAULT_PARENT_CONSENT_FILENAME}') as parent_consent_filename,
+  CASE WHEN a.parent_consent_pdf_data IS NOT NULL AND a.parent_consent_pdf_data != '' THEN 1 ELSE 0 END as has_custom_consent_pdf
+`;
+
+/**
+ * GET /api/activities/default-parent-consent
+ * Download or preview the bundled UA Parent Consent Slip PDF template
+ */
+router.get('/default-parent-consent', (req, res) => {
+  try {
+    const buffer = loadDefaultConsentBuffer();
+    sendBinaryDocument(res, buffer, {
+      mime: 'application/pdf',
+      filename: DEFAULT_PARENT_CONSENT_FILENAME,
+      download: req.query.preview !== '1'
+    });
+  } catch (err) {
+    res.status(404).json({ error: err.message });
+  }
+});
 
 /**
  * GET /api/activities
@@ -15,7 +50,7 @@ router.get('/', optionalAuth, async (req, res) => {
     const { category, status, search, recommendedOnly } = req.query;
 
     let query = `
-      SELECT a.*, 
+      SELECT ${ACTIVITY_PUBLIC_COLUMNS}, 
              c.icon as category_icon, c.badge_color as category_color,
              u.full_name as coordinator_name, u.email as coordinator_email
       FROM activities a
@@ -52,7 +87,9 @@ router.get('/', optionalAuth, async (req, res) => {
       ...act,
       required_skills: JSON.parse(act.required_skills || '[]'),
       required_tasks: JSON.parse(act.required_tasks || '[]'),
-      remaining_slots: Math.max(0, act.volunteers_required - act.volunteers_assigned)
+      remaining_slots: Math.max(0, act.volunteers_required - act.volunteers_assigned),
+      parent_consent_required: act.parent_consent_required !== 0,
+      has_custom_consent_pdf: Boolean(act.has_custom_consent_pdf)
     }));
 
     // If user is a student, attach their application status and compute AI matching
@@ -60,7 +97,8 @@ router.get('/', optionalAuth, async (req, res) => {
 
     if (req.user && req.user.role === 'student') {
       const studentApps = await db.prepare(`
-        SELECT activity_id, status as app_status, id as application_id
+        SELECT activity_id, status as app_status, id as application_id,
+               CASE WHEN parent_consent_data IS NOT NULL AND parent_consent_data != '' THEN 1 ELSE 0 END as parent_consent_submitted
         FROM applications WHERE student_id = ?
       `).all(req.user.id);
 
@@ -75,7 +113,13 @@ router.get('/', optionalAuth, async (req, res) => {
         const app = appMap.get(act.id);
         return {
           ...act,
-          userApplication: app ? { status: app.app_status, applicationId: app.application_id } : null
+          userApplication: app
+            ? {
+                status: app.app_status,
+                applicationId: app.application_id,
+                parentConsentSubmitted: Boolean(app.parent_consent_submitted)
+              }
+            : null
         };
       });
 
@@ -92,13 +136,52 @@ router.get('/', optionalAuth, async (req, res) => {
 });
 
 /**
+ * GET /api/activities/:id/parent-consent
+ * Download or preview an activity's Parent Consent PDF (custom or default UA template)
+ */
+router.get('/:id/parent-consent', async (req, res) => {
+  try {
+    const act = await db.prepare(`
+      SELECT id, name, parent_consent_required, parent_consent_filename, parent_consent_pdf_data
+      FROM activities WHERE id = ?
+    `).get(req.params.id);
+
+    if (!act) {
+      return res.status(404).json({ error: 'Activity not found' });
+    }
+
+    if (act.parent_consent_pdf_data) {
+      const buffer = Buffer.from(act.parent_consent_pdf_data, 'base64');
+      return sendBinaryDocument(res, buffer, {
+        mime: 'application/pdf',
+        filename: act.parent_consent_filename || DEFAULT_PARENT_CONSENT_FILENAME,
+        download: req.query.preview !== '1'
+      });
+    }
+
+    if (act.parent_consent_required === 0) {
+      return res.status(404).json({ error: 'No Parent Consent PDF is attached to this activity.' });
+    }
+
+    const buffer = loadDefaultConsentBuffer();
+    return sendBinaryDocument(res, buffer, {
+      mime: 'application/pdf',
+      filename: act.parent_consent_filename || DEFAULT_PARENT_CONSENT_FILENAME,
+      download: req.query.preview !== '1'
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to retrieve Parent Consent PDF: ' + err.message });
+  }
+});
+
+/**
  * GET /api/activities/:id
  * Retrieve detailed activity information
  */
 router.get('/:id', optionalAuth, async (req, res) => {
   try {
     const act = await db.prepare(`
-      SELECT a.*, 
+      SELECT ${ACTIVITY_PUBLIC_COLUMNS}, 
              c.icon as category_icon, c.badge_color as category_color,
              u.full_name as coordinator_name, u.email as coordinator_email
       FROM activities a
@@ -114,6 +197,8 @@ router.get('/:id', optionalAuth, async (req, res) => {
     act.required_skills = JSON.parse(act.required_skills || '[]');
     act.required_tasks = JSON.parse(act.required_tasks || '[]');
     act.remaining_slots = Math.max(0, act.volunteers_required - act.volunteers_assigned);
+    act.parent_consent_required = act.parent_consent_required !== 0;
+    act.has_custom_consent_pdf = Boolean(act.has_custom_consent_pdf);
 
     // If student, attach recommendation calculation and application
     if (req.user && req.user.role === 'student') {
@@ -154,11 +239,32 @@ router.post('/', authenticateToken, requireRole(['admin', 'coordinator']), async
       required_skills = [],
       required_tasks = [],
       coordinator_id,
-      status = 'Published'
+      status = 'Published',
+      parent_consent_required = true,
+      parent_consent_filename,
+      parent_consent_pdf_data
     } = req.body;
 
     if (!name || !description || !category_name || !date || !start_time || !end_time || !location) {
       return res.status(400).json({ error: 'Please provide all required activity fields' });
+    }
+
+    const consentRequiredInt = parent_consent_required === false || parent_consent_required === 0 ? 0 : 1;
+    let storedConsentFilename = consentRequiredInt ? DEFAULT_PARENT_CONSENT_FILENAME : null;
+    let storedConsentBase64 = null;
+
+    if (parent_consent_pdf_data) {
+      try {
+        const parsed = parseUploadedConsentFile(parent_consent_pdf_data, parent_consent_filename, {
+          allowedMimes: ACTIVITY_CONSENT_MIMES,
+          maxBytes: 5 * 1024 * 1024,
+          defaultMime: 'application/pdf'
+        });
+        storedConsentFilename = parsed.filename;
+        storedConsentBase64 = parsed.base64Data;
+      } catch (fileErr) {
+        return res.status(400).json({ error: 'Invalid Parent Consent PDF: ' + fileErr.message });
+      }
     }
 
     // Determine category_id
@@ -182,8 +288,9 @@ router.post('/', authenticateToken, requireRole(['admin', 'coordinator']), async
         activity_code, name, description, category_id, category_name,
         date, start_time, end_time, service_hours, location,
         volunteers_required, volunteers_assigned, application_deadline,
-        required_skills, required_tasks, coordinator_id, coordinator_name, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+        required_skills, required_tasks, coordinator_id, coordinator_name, status,
+        parent_consent_required, parent_consent_filename, parent_consent_pdf_data
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       activity_code,
       name.trim(),
@@ -201,7 +308,10 @@ router.post('/', authenticateToken, requireRole(['admin', 'coordinator']), async
       tasksJson,
       assignedCoordId,
       coordUser ? coordUser.full_name : 'Coordinator',
-      status
+      status,
+      consentRequiredInt,
+      storedConsentFilename,
+      storedConsentBase64
     );
 
     const newActivityId = Number(result.lastInsertRowid);
@@ -249,7 +359,11 @@ router.put('/:id', authenticateToken, requireRole(['admin', 'coordinator']), asy
       required_skills,
       required_tasks,
       coordinator_id,
-      status
+      status,
+      parent_consent_required,
+      parent_consent_filename,
+      parent_consent_pdf_data,
+      reset_to_default_consent_pdf
     } = req.body;
 
     const updates = [];
@@ -278,6 +392,36 @@ router.put('/:id', authenticateToken, requireRole(['admin', 'coordinator']), asy
       if (coord) { updates.push('coordinator_name = ?'); params.push(coord.full_name); }
     }
     if (status) { updates.push('status = ?'); params.push(status); }
+
+    if (parent_consent_required !== undefined) {
+      const consentInt = parent_consent_required === false || parent_consent_required === 0 ? 0 : 1;
+      updates.push('parent_consent_required = ?');
+      params.push(consentInt);
+      if (consentInt && !existing.parent_consent_filename && !parent_consent_pdf_data) {
+        updates.push('parent_consent_filename = ?');
+        params.push(DEFAULT_PARENT_CONSENT_FILENAME);
+      }
+    }
+
+    if (parent_consent_pdf_data) {
+      try {
+        const parsed = parseUploadedConsentFile(parent_consent_pdf_data, parent_consent_filename, {
+          allowedMimes: ACTIVITY_CONSENT_MIMES,
+          maxBytes: 5 * 1024 * 1024,
+          defaultMime: 'application/pdf'
+        });
+        updates.push('parent_consent_filename = ?');
+        params.push(parsed.filename);
+        updates.push('parent_consent_pdf_data = ?');
+        params.push(parsed.base64Data);
+      } catch (fileErr) {
+        return res.status(400).json({ error: 'Invalid Parent Consent PDF: ' + fileErr.message });
+      }
+    } else if (reset_to_default_consent_pdf) {
+      updates.push('parent_consent_filename = ?');
+      params.push(DEFAULT_PARENT_CONSENT_FILENAME);
+      updates.push('parent_consent_pdf_data = NULL');
+    }
 
     if (updates.length > 0) {
       params.push(actId);
