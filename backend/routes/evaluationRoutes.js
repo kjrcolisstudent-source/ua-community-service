@@ -132,11 +132,29 @@ router.get('/my-summary', authenticateToken, requireRole(['student']), async (re
       ORDER BY e.evaluated_at DESC
     `).all(studentId);
 
+    const outreachEvaluations = await db.prepare(`
+      SELECT
+        oe.*,
+        act.name as activity_name, act.category_name, act.date as activity_date
+      FROM outreach_evaluations oe
+      JOIN activities act ON oe.activity_id = act.id
+      WHERE oe.evaluator_id = ?
+      ORDER BY oe.submitted_at DESC
+    `).all(studentId);
+
+    const outreachCount = outreachEvaluations.length;
+    const outreachAverageOverall = outreachCount > 0
+      ? Number((outreachEvaluations.reduce((acc, e) => acc + (Number(e.average_rating) || 0), 0) / outreachCount).toFixed(2))
+      : 0;
+
     if (evaluations.length === 0) {
       return res.json({
         evaluations: [],
         count: 0,
-        averageOverall: 0,
+        averageOverall: outreachAverageOverall,
+        outreachEvaluations,
+        outreachCount,
+        outreachAverageOverall,
         criteriaAverages: {
           punctuality: 0,
           teamwork: 0,
@@ -158,7 +176,10 @@ router.get('/my-summary', authenticateToken, requireRole(['student']), async (re
     res.json({
       evaluations,
       count,
-      averageOverall: Number((sumO / count).toFixed(2)),
+      averageOverall: outreachCount > 0 ? outreachAverageOverall : Number((sumO / count).toFixed(2)),
+      outreachEvaluations,
+      outreachCount,
+      outreachAverageOverall,
       criteriaAverages: {
         punctuality: Number((sumP / count).toFixed(2)),
         teamwork: Number((sumT / count).toFixed(2)),

@@ -20,7 +20,8 @@ export function StudentDashboard({ setActiveTab, onOpenQR, onApplyActivity }) {
   const [stats, setStats] = useState({
     totalHours: 0,
     totalActivities: 0,
-    averageRating: 5.0,
+    averageRating: 0,
+    evalCount: 0,
     pendingApps: 0,
     approvedApps: 0
   });
@@ -47,7 +48,8 @@ export function StudentDashboard({ setActiveTab, onOpenQR, onApplyActivity }) {
         setStats({
           totalHours: attRes.totalHours || 0,
           totalActivities: attRes.totalActivities || 0,
-          averageRating: perfRes.averageOverall || 5.0,
+          averageRating: perfRes.outreachCount > 0 ? perfRes.outreachAverageOverall : 0,
+          evalCount: perfRes.outreachCount || 0,
           pendingApps: pending.length,
           approvedApps: approved.length
         });
@@ -79,7 +81,7 @@ export function StudentDashboard({ setActiveTab, onOpenQR, onApplyActivity }) {
             Welcome back, {user?.full_name?.split(' ')[0]}!
           </h1>
           <p className="mt-2 text-xs sm:text-sm text-blue-100 leading-relaxed">
-            Your skills in <span className="text-amber-300 font-semibold">{user?.skills?.slice(0, 2).join(', ') || 'Community Outreach'}</span> are actively matching community service opportunities across Pampanga.
+            Your interests in <span className="text-amber-300 font-semibold">{user?.interests?.slice(0, 2).join(', ') || 'Community Outreach'}</span> are actively matching community service opportunities across Pampanga.
           </p>
 
           <div className="mt-5 flex flex-wrap gap-3">
@@ -140,8 +142,10 @@ export function StudentDashboard({ setActiveTab, onOpenQR, onApplyActivity }) {
             <Star className="w-6 h-6 fill-amber-400 text-amber-500" />
           </div>
           <div>
-            <div className="text-2xl font-black text-slate-900">{stats.averageRating}</div>
-            <div className="text-xs text-slate-500 font-medium">Avg Evaluation / 5.0</div>
+            <div className="text-2xl font-black text-slate-900">
+              {stats.evalCount > 0 ? Number(stats.averageRating).toFixed(2) : '0.00'}
+            </div>
+            <div className="text-xs text-slate-500 font-medium">Avg Evaluation / 4.0</div>
           </div>
         </div>
 

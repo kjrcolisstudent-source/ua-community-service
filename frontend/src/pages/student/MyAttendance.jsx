@@ -142,13 +142,18 @@ export function MyAttendance({ onOpenCertificate }) {
                     </td>
 
                     <td className="py-3.5 px-4">
-                      {item.overall_rating ? (
+                      {item.outreach_eval_rating ? (
+                        <div className="flex items-center gap-1 font-bold text-amber-700">
+                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                          <span>{Number(item.outreach_eval_rating).toFixed(2)} / 4.0</span>
+                        </div>
+                      ) : item.overall_rating ? (
                         <div className="flex items-center gap-1 font-bold text-amber-700">
                           <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
                           <span>{item.overall_rating} / 5.0</span>
                         </div>
                       ) : (
-                        <span className="text-slate-400 italic text-[11px]">Pending rating</span>
+                        <span className="text-slate-400 italic text-[11px]">Pending evaluation</span>
                       )}
                     </td>
 

@@ -207,6 +207,9 @@ router.get('/my-history', authenticateToken, requireRole(['student']), async (re
         act.location,
         coord.full_name as coordinator_name,
         eval.overall_rating, eval.commendations,
+        oe.id as outreach_eval_id,
+        oe.average_rating as outreach_eval_rating,
+        oe.submitted_at as outreach_eval_submitted_at,
         cert.certificate_id,
         cert.issue_date as cert_issue_date,
         cert.hours_rendered as cert_hours_rendered,
@@ -220,6 +223,7 @@ router.get('/my-history', authenticateToken, requireRole(['student']), async (re
       JOIN activities act ON att.activity_id = act.id
       LEFT JOIN users coord ON att.verified_by_coordinator_id = coord.id
       LEFT JOIN evaluations eval ON eval.student_id = att.student_id AND eval.activity_id = att.activity_id
+      LEFT JOIN outreach_evaluations oe ON oe.activity_id = att.activity_id AND oe.evaluator_id = att.student_id
       LEFT JOIN certificates cert ON cert.student_id = att.student_id AND cert.activity_id = att.activity_id
       LEFT JOIN users cert_coord ON cert.issued_by_coordinator_id = cert_coord.id
       WHERE att.student_id = ?
