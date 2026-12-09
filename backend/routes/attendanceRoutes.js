@@ -2,6 +2,7 @@ import express from 'express';
 import { db } from '../db/database.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { generateStudentAttendanceQR, processCoordinatorQRScan } from '../services/qrService.js';
+import { parseCertificateConfig } from '../services/certificateService.js';
 import { logAuditEvent } from '../middleware/audit.js';
 
 const router = express.Router();
@@ -159,10 +160,11 @@ router.post('/manual-verify', authenticateToken, requireRole(['coordinator', 'ad
  */
 router.get('/activity/:activityId', authenticateToken, requireRole(['coordinator', 'admin']), async (req, res) => {
   try {
-    const list = await db.prepare(`
+    const list = (await db.prepare(`
       SELECT 
         att.*,
         u.student_id as student_code, u.full_name, u.email, u.course_section,
+        act.certificate_config as activity_certificate_config,
         coord.full_name as coordinator_name,
         eval.overall_rating,
         oe.id as outreach_eval_id,
@@ -178,6 +180,7 @@ router.get('/activity/:activityId', authenticateToken, requireRole(['coordinator
         cert_coord.full_name as cert_coordinator_name
       FROM attendance att
       JOIN users u ON att.student_id = u.id
+      JOIN activities act ON att.activity_id = act.id
       LEFT JOIN users coord ON att.verified_by_coordinator_id = coord.id
       LEFT JOIN evaluations eval ON eval.student_id = att.student_id AND eval.activity_id = att.activity_id
       LEFT JOIN outreach_evaluations oe ON oe.activity_id = att.activity_id AND oe.evaluator_id = att.student_id
@@ -185,7 +188,12 @@ router.get('/activity/:activityId', authenticateToken, requireRole(['coordinator
       LEFT JOIN users cert_coord ON cert.issued_by_coordinator_id = cert_coord.id
       WHERE att.activity_id = ?
       ORDER BY att.check_in_time ASC
-    `).all(req.params.activityId);
+    `).all(req.params.activityId)).map((r) => ({
+      ...r,
+      certificate_config: r.certificate_id
+        ? parseCertificateConfig(r.activity_certificate_config, r.cert_coordinator_name || r.coordinator_name)
+        : null
+    }));
 
     res.json(list);
   } catch (err) {
@@ -199,12 +207,12 @@ router.get('/activity/:activityId', authenticateToken, requireRole(['coordinator
  */
 router.get('/my-history', authenticateToken, requireRole(['student']), async (req, res) => {
   try {
-    const records = await db.prepare(`
+    const records = (await db.prepare(`
       SELECT 
         att.*,
         u.full_name as student_name, u.student_id as student_code, u.course_section,
         act.name as activity_name, act.category_name, act.date as activity_date,
-        act.location,
+        act.location, act.certificate_config as activity_certificate_config,
         coord.full_name as coordinator_name,
         eval.overall_rating, eval.commendations,
         oe.id as outreach_eval_id,
@@ -228,7 +236,12 @@ router.get('/my-history', authenticateToken, requireRole(['student']), async (re
       LEFT JOIN users cert_coord ON cert.issued_by_coordinator_id = cert_coord.id
       WHERE att.student_id = ?
       ORDER BY att.check_in_time DESC
-    `).all(req.user.id);
+    `).all(req.user.id)).map((r) => ({
+      ...r,
+      certificate_config: r.certificate_id
+        ? parseCertificateConfig(r.activity_certificate_config, r.cert_coordinator_name || r.coordinator_name)
+        : null
+    }));
 
     const totalHours = records.reduce((sum, r) => sum + (r.verified_hours || 0), 0);
 

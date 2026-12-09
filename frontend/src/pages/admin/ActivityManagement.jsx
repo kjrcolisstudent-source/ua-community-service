@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
 import { readFileAsDataUrl, saveBlobAsFile } from '../../utils/fileHelpers';
+import { CertificateTemplateModal } from '../../components/CertificateTemplateModal';
 import { 
   CalendarDays, 
   Plus, 
@@ -16,7 +17,8 @@ import {
   FileText,
   Download,
   Upload,
-  RotateCcw
+  RotateCcw,
+  Award
 } from 'lucide-react';
 
 export function ActivityManagement() {
@@ -47,6 +49,7 @@ export function ActivityManagement() {
   const [consentPdfData, setConsentPdfData] = useState('');
   const [resetToDefaultConsent, setResetToDefaultConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [certTargetActivity, setCertTargetActivity] = useState(null);
 
   const loadActivities = async () => {
     try {
@@ -339,6 +342,14 @@ export function ActivityManagement() {
 
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => setCertTargetActivity(act)}
+                          className="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition"
+                          title="Edit Activity Certificate"
+                        >
+                          <Award className="w-3.5 h-3.5" />
+                        </button>
+
                         <button
                           onClick={() => handleOpenEdit(act)}
                           className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition"
@@ -648,6 +659,15 @@ export function ActivityManagement() {
 
           </div>
         </div>
+      )}
+
+      {certTargetActivity && (
+        <CertificateTemplateModal
+          activityId={certTargetActivity.id}
+          activityName={certTargetActivity.name}
+          onClose={() => setCertTargetActivity(null)}
+          onSaved={loadActivities}
+        />
       )}
 
     </div>

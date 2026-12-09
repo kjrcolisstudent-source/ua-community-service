@@ -2,12 +2,104 @@ import express from 'express';
 import { db } from '../db/database.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { 
+  DEFAULT_CERTIFICATE_CONFIG,
   issueCertificateForVolunteer, 
-  generateCertificatePDF 
+  generateCertificatePDF,
+  parseCertificateConfig
 } from '../services/certificateService.js';
 import { logAuditEvent } from '../middleware/audit.js';
 
 const router = express.Router();
+
+/**
+ * GET /api/certificates/template/:activityId
+ * Coordinator / Admin fetches customizable certificate template for an activity
+ */
+router.get('/template/:activityId', authenticateToken, requireRole(['coordinator', 'admin']), async (req, res) => {
+  try {
+    const act = await db.prepare(`
+      SELECT id, name, category_name, date, location, coordinator_name, certificate_config
+      FROM activities WHERE id = ?
+    `).get(req.params.activityId);
+
+    if (!act) {
+      return res.status(404).json({ error: 'Activity not found' });
+    }
+
+    res.json({
+      activity_id: act.id,
+      activity_name: act.name,
+      category_name: act.category_name,
+      date: act.date,
+      location: act.location,
+      coordinator_name: act.coordinator_name,
+      defaults: DEFAULT_CERTIFICATE_CONFIG,
+      config: parseCertificateConfig(act.certificate_config, act.coordinator_name)
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load activity certificate template: ' + err.message });
+  }
+});
+
+/**
+ * PUT /api/certificates/template/:activityId
+ * Coordinator / Admin edits certificate text & signatories for an activity
+ */
+router.put('/template/:activityId', authenticateToken, requireRole(['coordinator', 'admin']), async (req, res) => {
+  try {
+    const act = await db.prepare(`
+      SELECT id, name, coordinator_name FROM activities WHERE id = ?
+    `).get(req.params.activityId);
+
+    if (!act) {
+      return res.status(404).json({ error: 'Activity not found' });
+    }
+
+    if (req.body.resetToDefault) {
+      await db.prepare(`UPDATE activities SET certificate_config = NULL WHERE id = ?`).run(act.id);
+
+      await logAuditEvent(req, {
+        action: 'CERTIFICATE_TEMPLATE_RESET',
+        category: 'CERTIFICATE',
+        details: { activityId: act.id, activityName: act.name }
+      });
+
+      return res.json({
+        message: 'Activity certificate restored to default template.',
+        config: parseCertificateConfig(null, act.coordinator_name)
+      });
+    }
+
+    const sanitized = parseCertificateConfig(req.body, act.coordinator_name);
+    for (const sigField of ['coordinator_signature', 'director_signature']) {
+      if (sanitized[sigField] && sanitized[sigField].length > 800000) {
+        return res.status(400).json({ error: 'Digital signature image is too large.' });
+      }
+    }
+
+    await db.prepare(`UPDATE activities SET certificate_config = ? WHERE id = ?`).run(
+      JSON.stringify(sanitized),
+      act.id
+    );
+
+    await logAuditEvent(req, {
+      action: 'CERTIFICATE_TEMPLATE_UPDATED',
+      category: 'CERTIFICATE',
+      details: {
+        activityId: act.id,
+        activityName: act.name,
+        title: sanitized.title
+      }
+    });
+
+    res.json({
+      message: 'Activity certificate template updated successfully!',
+      config: sanitized
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to save activity certificate template: ' + err.message });
+  }
+});
 
 /**
  * POST /api/certificates/issue
@@ -44,11 +136,12 @@ router.post('/issue', authenticateToken, requireRole(['coordinator', 'admin']), 
  */
 router.get('/my', authenticateToken, requireRole(['student']), async (req, res) => {
   try {
-    const certs = await db.prepare(`
+    const certs = (await db.prepare(`
       SELECT 
         c.*,
         u.full_name as student_name, u.student_id as student_code, u.course_section,
         act.name as activity_name, act.category_name, act.date as activity_date, act.location,
+        act.certificate_config as activity_certificate_config,
         coord.full_name as coordinator_name
       FROM certificates c
       JOIN users u ON c.student_id = u.id
@@ -56,7 +149,10 @@ router.get('/my', authenticateToken, requireRole(['student']), async (req, res) 
       LEFT JOIN users coord ON c.issued_by_coordinator_id = coord.id
       WHERE c.student_id = ?
       ORDER BY c.issue_date DESC
-    `).all(req.user.id);
+    `).all(req.user.id)).map((c) => ({
+      ...c,
+      certificate_config: parseCertificateConfig(c.activity_certificate_config, c.coordinator_name)
+    }));
 
     res.json(certs);
   } catch (err) {

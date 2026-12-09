@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
 import { saveBlobAsFile } from '../../utils/fileHelpers';
+import { CertificateTemplateModal } from '../../components/CertificateTemplateModal';
 import { 
   Users, 
   Calendar, 
@@ -30,6 +31,7 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
   const [submittingManual, setSubmittingManual] = useState(false);
   const [issuingForId, setIssuingForId] = useState(null);
   const [downloadingEvalId, setDownloadingEvalId] = useState(null);
+  const [certEditorOpen, setCertEditorOpen] = useState(false);
 
   const handleDownloadEvalPdf = async (v) => {
     if (!v.outreach_eval_id) return;
@@ -146,6 +148,19 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
               </option>
             ))}
           </select>
+
+          {/* Edit Activity Certificate Button */}
+          {selectedActivityId && (
+            <button
+              type="button"
+              onClick={() => setCertEditorOpen(true)}
+              className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold rounded-xl transition flex items-center gap-1.5 shadow-sm"
+              title="Customize Certificate Title, Text & Signatories for this activity"
+            >
+              <Award className="w-3.5 h-3.5 text-amber-600" />
+              <span>Edit Certificate</span>
+            </button>
+          )}
 
           {/* Manual Checkin Button */}
           <button
@@ -296,7 +311,8 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
                               coordinator_signature: v.coordinator_signature,
                               director_signature: v.director_signature,
                               coordinator_name_override: v.coordinator_name_override,
-                              director_name_override: v.director_name_override
+                              director_name_override: v.director_name_override,
+                              certificate_config: v.certificate_config
                             })}
                             className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold rounded-lg text-[11px] border border-amber-300 transition inline-flex items-center gap-1"
                           >
@@ -400,6 +416,15 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
             </form>
           </div>
         </div>
+      )}
+
+      {certEditorOpen && selectedActivityId && (
+        <CertificateTemplateModal
+          activityId={selectedActivityId}
+          activityName={currentActivity?.name}
+          onClose={() => setCertEditorOpen(false)}
+          onSaved={() => loadRoster(selectedActivityId)}
+        />
       )}
 
     </div>

@@ -10,14 +10,73 @@ import { CONFIG } from '../config.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+export const DEFAULT_CERTIFICATE_CONFIG = {
+  office_name: 'COMMUNITY EXTENSION AND VOLUNTEER SERVICES OFFICE (CEVSO)',
+  title: 'CERTIFICATE OF COMMENDATION',
+  subtitle: 'This is proudly awarded to',
+  body_text:
+    'in grateful recognition and appreciation of invaluable service, exemplary dedication, and commendable performance rendered as a student volunteer in the community outreach activity:',
+  coordinator_name: '',
+  coordinator_title: 'Activity Coordinator',
+  coordinator_signature: '',
+  director_name: 'NORBERT JOSEPH S. GARCIA, RSW',
+  director_title: 'Head, Outreach / Charism (CEVSO)',
+  director_signature: ''
+};
+
+export function parseCertificateConfig(rawConfig, fallbackCoordinatorName = '') {
+  let parsed = {};
+  if (rawConfig) {
+    try {
+      parsed = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+    } catch {
+      parsed = {};
+    }
+  }
+  return {
+    office_name: String(parsed.office_name || '').trim() || DEFAULT_CERTIFICATE_CONFIG.office_name,
+    title: String(parsed.title || '').trim() || DEFAULT_CERTIFICATE_CONFIG.title,
+    subtitle: String(parsed.subtitle || '').trim() || DEFAULT_CERTIFICATE_CONFIG.subtitle,
+    body_text: String(parsed.body_text || '').trim() || DEFAULT_CERTIFICATE_CONFIG.body_text,
+    coordinator_name:
+      String(parsed.coordinator_name || '').trim() ||
+      String(fallbackCoordinatorName || '').trim() ||
+      'CEVSO Coordinator',
+    coordinator_title: String(parsed.coordinator_title || '').trim() || DEFAULT_CERTIFICATE_CONFIG.coordinator_title,
+    coordinator_signature:
+      typeof parsed.coordinator_signature === 'string' && parsed.coordinator_signature.startsWith('data:image/')
+        ? parsed.coordinator_signature
+        : '',
+    director_name: String(parsed.director_name || '').trim() || DEFAULT_CERTIFICATE_CONFIG.director_name,
+    director_title: String(parsed.director_title || '').trim() || DEFAULT_CERTIFICATE_CONFIG.director_title,
+    director_signature:
+      typeof parsed.director_signature === 'string' && parsed.director_signature.startsWith('data:image/')
+        ? parsed.director_signature
+        : ''
+  };
+}
+
+function decodeSignatureDataUrl(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  const match = dataUrl.match(/^data:image\/(?:png|jpeg|jpg);base64,(.+)$/s);
+  if (!match) return null;
+  try {
+    return Buffer.from(match[1], 'base64');
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetches a certificate record enriched with student, activity, and coordinator details.
  */
 async function getCertificateDetailsById(certificateId) {
-  return db.prepare(`
+  const row = await db.prepare(`
     SELECT c.*, 
            u.full_name as student_name, u.student_id as student_code, u.course_section,
            act.name as activity_name, act.category_name, act.date as activity_date, act.location,
+           act.certificate_config as activity_certificate_config,
+           act.coordinator_name as activity_coordinator_name,
            coord.full_name as coordinator_name
     FROM certificates c
     JOIN users u ON c.student_id = u.id
@@ -25,6 +84,14 @@ async function getCertificateDetailsById(certificateId) {
     LEFT JOIN users coord ON c.issued_by_coordinator_id = coord.id
     WHERE c.certificate_id = ?
   `).get(certificateId);
+
+  if (!row) return null;
+
+  row.certificate_config = parseCertificateConfig(
+    row.activity_certificate_config,
+    row.coordinator_name || row.activity_coordinator_name
+  );
+  return row;
 }
 
 /**
@@ -181,10 +248,12 @@ export async function generateCertificatePDF(certificateId, res) {
      .font('Helvetica-Bold')
      .text('UNIVERSITY OF THE ASSUMPTION', 70, 42, { align: 'center', width: width - 140 });
 
+  const cfg = cert.certificate_config || parseCertificateConfig(cert.activity_certificate_config, cert.coordinator_name);
+
   doc.fontSize(10)
      .font('Helvetica')
      .fillColor('#F59E0B')
-     .text('COMMUNITY EXTENSION AND VOLUNTEER SERVICES OFFICE (CEVSO)', 70, 68, { align: 'center', width: width - 140 });
+     .text(cfg.office_name.toUpperCase(), 70, 68, { align: 'center', width: width - 140 });
 
   doc.fontSize(8)
      .fillColor('#E2E8F0')
@@ -193,66 +262,103 @@ export async function generateCertificatePDF(certificateId, res) {
   // Certificate Title
   doc.moveDown(3);
   doc.fillColor('#0B2545')
-     .fontSize(26)
+     .fontSize(25)
      .font('Helvetica-Bold')
-     .text('CERTIFICATE OF COMMENDATION', 30, 130, { align: 'center', width: width - 60 });
+     .text(cfg.title.toUpperCase(), 30, 128, { align: 'center', width: width - 60 });
 
   doc.fontSize(11)
      .font('Helvetica-Oblique')
      .fillColor('#64748B')
-     .text('This is proudly awarded to', 30, 165, { align: 'center', width: width - 60 });
+     .text(cfg.subtitle, 30, 163, { align: 'center', width: width - 60 });
 
   // Recipient Name
   doc.fontSize(24)
      .font('Helvetica-Bold')
      .fillColor('#1E3A8A')
-     .text(cert.student_name.toUpperCase(), 30, 190, { align: 'center', width: width - 60 });
+     .text(cert.student_name.toUpperCase(), 30, 188, { align: 'center', width: width - 60 });
 
   // Student Details underline
   doc.fontSize(10)
      .font('Helvetica')
      .fillColor('#475569')
-     .text(`Student ID: ${cert.student_code || 'N/A'}  •  Course & Section: ${cert.course_section || 'N/A'}`, 30, 222, { align: 'center', width: width - 60 });
+     .text(`Student ID: ${cert.student_code || 'N/A'}  •  Course & Section: ${cert.course_section || 'N/A'}`, 30, 220, { align: 'center', width: width - 60 });
 
   // Certificate Body Statement
-  const bodyText = `in grateful recognition and appreciation of invaluable service, exemplary dedication, and commendable performance rendered as a student volunteer in the community outreach activity:`;
+  const bodyText = cfg.body_text;
 
   doc.fontSize(11)
      .font('Helvetica')
      .fillColor('#334155')
-     .text(bodyText, 100, 248, { align: 'center', width: width - 200, lineGap: 3 });
+     .text(bodyText, 95, 244, { align: 'center', width: width - 190, lineGap: 3 });
 
   // Activity Highlight
   doc.fontSize(16)
      .font('Helvetica-Bold')
      .fillColor('#0B2545')
-     .text(`"${cert.activity_name}"`, 60, 290, { align: 'center', width: width - 120 });
+     .text(`"${cert.activity_name}"`, 60, 294, { align: 'center', width: width - 120 });
 
   doc.fontSize(10)
      .font('Helvetica-Bold')
      .fillColor('#D97706')
-     .text(`[ ${cert.category_name.toUpperCase()} ]`, 60, 312, { align: 'center', width: width - 120 });
+     .text(`[ ${cert.category_name.toUpperCase()} ]`, 60, 316, { align: 'center', width: width - 120 });
 
   doc.fontSize(10)
      .font('Helvetica')
      .fillColor('#475569')
-     .text(`Conducted on ${cert.activity_date} at ${cert.location} with ${cert.hours_rendered} Verified Service Hours rendered.`, 60, 330, { align: 'center', width: width - 120 });
+     .text(`Conducted on ${cert.activity_date} at ${cert.location} with ${cert.hours_rendered} Verified Service Hours rendered.`, 60, 334, { align: 'center', width: width - 120 });
 
-  // Footer section: Centered Verification QR Code
-  const qrSize = 90;
+  // Signatories & Centered Verification QR Code
+  const qrSize = 86;
   const qrX = (width - qrSize) / 2;
-  const qrY = 385;
+  const qrY = 390;
+
+  const drawSignatory = (boxX, boxW, sigDataUrl, nameText, titleText) => {
+    const sigBuf = decodeSignatureDataUrl(sigDataUrl);
+    if (sigBuf) {
+      try {
+        doc.image(sigBuf, boxX + (boxW - 130) / 2, 396, { fit: [130, 42], align: 'center', valign: 'bottom' });
+      } catch {
+        // Ignore invalid image buffer
+      }
+    }
+    doc.moveTo(boxX + 15, 444).lineTo(boxX + boxW - 15, 444).lineWidth(0.8).strokeColor('#0B2545').stroke();
+    doc.fontSize(9.5).font('Helvetica-Bold').fillColor('#0B2545').text(nameText.toUpperCase(), boxX, 450, {
+      width: boxW,
+      align: 'center'
+    });
+    doc.fontSize(8).font('Helvetica').fillColor('#475569').text(titleText, boxX, 464, {
+      width: boxW,
+      align: 'center'
+    });
+  };
+
+  drawSignatory(
+    60,
+    220,
+    cfg.coordinator_signature || cert.coordinator_signature,
+    cfg.coordinator_name || cert.coordinator_name_override || cert.coordinator_name || 'CEVSO Coordinator',
+    cfg.coordinator_title
+  );
+
   doc.image(qrBuffer, qrX, qrY, { width: qrSize, height: qrSize });
 
   doc.fontSize(7)
      .font('Helvetica-Bold')
      .fillColor('#0B2545')
-     .text('OFFICIAL VERIFICATION QR', 30, qrY + 96, { align: 'center', width: width - 60 });
+     .text('OFFICIAL VERIFICATION QR', 30, qrY + 90, { align: 'center', width: width - 60 });
 
   doc.fontSize(7)
      .font('Helvetica')
      .fillColor('#64748B')
-     .text(`ID: ${cert.certificate_id}`, 30, qrY + 108, { align: 'center', width: width - 60 });
+     .text(`ID: ${cert.certificate_id}`, 30, qrY + 101, { align: 'center', width: width - 60 });
+
+  drawSignatory(
+    width - 280,
+    220,
+    cfg.director_signature || cert.director_signature,
+    cfg.director_name || cert.director_name_override || DEFAULT_CERTIFICATE_CONFIG.director_name,
+    cfg.director_title
+  );
 
   // Footer Issue & Security Notice
   doc.fontSize(7)

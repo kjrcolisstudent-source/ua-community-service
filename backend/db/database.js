@@ -238,6 +238,7 @@ export async function initSchema() {
       parent_consent_required INTEGER NOT NULL DEFAULT 1,
       parent_consent_filename TEXT,
       parent_consent_pdf_data TEXT,
+      certificate_config TEXT,
       status TEXT NOT NULL DEFAULT 'Published' CHECK(status IN ('Draft', 'Published', 'Full', 'Ongoing', 'Completed', 'Cancelled')),
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -451,6 +452,9 @@ export async function initSchema() {
     }
     if (!actCols.includes('parent_consent_pdf_data')) {
       await db.exec(`ALTER TABLE activities ADD COLUMN parent_consent_pdf_data TEXT;`);
+    }
+    if (!actCols.includes('certificate_config')) {
+      await db.exec(`ALTER TABLE activities ADD COLUMN certificate_config TEXT;`);
     }
 
     const appCols = (await db.prepare('PRAGMA table_info(applications)').all()).map(c => c.name);

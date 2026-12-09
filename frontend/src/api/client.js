@@ -112,6 +112,9 @@ export const api = {
   getMyCertificates: () => apiRequest('/certificates/my'),
   verifyCertificatePublic: (certId) => apiRequest(`/certificates/verify/${certId}`),
   downloadCertificateBlob: (certId) => apiRequest(`/certificates/download/${certId}`),
+  getCertificateTemplate: (activityId) => apiRequest(`/certificates/template/${activityId}`),
+  updateCertificateTemplate: (activityId, data) =>
+    apiRequest(`/certificates/template/${activityId}`, { method: 'PUT', body: JSON.stringify(data) }),
 
   // Admin & Reports
   getAdminMetrics: () => apiRequest('/admin/metrics'),

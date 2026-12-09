@@ -43,6 +43,20 @@ export function CertificateModal({ certificate, onClose }) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const cfg = certificate.certificate_config || {};
+  const officeName = cfg.office_name || 'COMMUNITY EXTENSION & VOLUNTEER SERVICES OFFICE';
+  const certTitle = cfg.title || 'CERTIFICATE OF COMMENDATION';
+  const certSubtitle = cfg.subtitle || 'This is proudly awarded to';
+  const certBody =
+    cfg.body_text ||
+    'In grateful recognition and appreciation of invaluable service, exemplary dedication, and commendable performance rendered in:';
+  const coordName = cfg.coordinator_name || certificate.coordinator_name_override || certificate.coordinator_name || 'CEVSO Coordinator';
+  const coordTitle = cfg.coordinator_title || 'Activity Coordinator';
+  const coordSig = cfg.coordinator_signature || certificate.coordinator_signature;
+  const directorName = cfg.director_name || certificate.director_name_override || 'NORBERT JOSEPH S. GARCIA, RSW';
+  const directorTitle = cfg.director_title || 'Head, Outreach / Charism (CEVSO)';
+  const directorSig = cfg.director_signature || certificate.director_signature;
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
       <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden">
@@ -83,12 +97,12 @@ export function CertificateModal({ certificate, onClose }) {
                 UNIVERSITY OF THE ASSUMPTION
               </div>
               <div className="text-[9px] text-amber-700 tracking-wider uppercase font-semibold">
-                COMMUNITY EXTENSION & VOLUNTEER SERVICES OFFICE
+                {officeName}
               </div>
               <h2 className="text-xl sm:text-2xl font-serif font-black text-ua-blue pt-2 tracking-wide">
-                CERTIFICATE OF COMMENDATION
+                {certTitle}
               </h2>
-              <p className="text-xs text-slate-500 italic">This is proudly awarded for commendable volunteer service to</p>
+              <p className="text-xs text-slate-500 italic">{certSubtitle}</p>
             </div>
 
             {/* Recipient */}
@@ -104,7 +118,7 @@ export function CertificateModal({ certificate, onClose }) {
             {/* Activity Details */}
             <div className="text-center space-y-2 my-4">
               <p className="text-xs text-slate-600 max-w-lg mx-auto leading-relaxed">
-                In grateful recognition and appreciation of invaluable service, exemplary dedication, and commendable performance rendered in:
+                {certBody}
               </p>
               <div className="text-sm font-bold text-ua-blue">
                 "{certificate.activity_name}"
@@ -118,6 +132,33 @@ export function CertificateModal({ certificate, onClose }) {
                   <Calendar className="w-3.5 h-3.5 text-blue-600" />
                   Issued: {certificate.issue_date}
                 </span>
+              </div>
+            </div>
+
+            {/* Signatories Preview */}
+            <div className="mt-5 pt-3 grid grid-cols-2 gap-6 text-center">
+              <div className="flex flex-col items-center">
+                {coordSig ? (
+                  <img src={coordSig} alt="Coordinator Signature" className="h-10 object-contain mb-1" />
+                ) : (
+                  <div className="h-10" />
+                )}
+                <div className="w-40 border-t border-slate-400 pt-1">
+                  <div className="text-[11px] font-bold text-slate-800 uppercase">{coordName}</div>
+                  <div className="text-[10px] text-slate-500">{coordTitle}</div>
+                </div>
+              </div>
+
+              <div className="flex flex-col items-center">
+                {directorSig ? (
+                  <img src={directorSig} alt="Director Signature" className="h-10 object-contain mb-1" />
+                ) : (
+                  <div className="h-10" />
+                )}
+                <div className="w-40 border-t border-slate-400 pt-1">
+                  <div className="text-[11px] font-bold text-slate-800 uppercase">{directorName}</div>
+                  <div className="text-[10px] text-slate-500">{directorTitle}</div>
+                </div>
               </div>
             </div>
 

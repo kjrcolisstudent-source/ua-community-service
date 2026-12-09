@@ -171,7 +171,8 @@ export function MyAttendance({ onOpenCertificate }) {
                             coordinator_signature: item.coordinator_signature,
                             director_signature: item.director_signature,
                             coordinator_name_override: item.coordinator_name_override,
-                            director_name_override: item.director_name_override
+                            director_name_override: item.director_name_override,
+                            certificate_config: item.certificate_config
                           })}
                           className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold rounded-lg text-[11px] inline-flex items-center gap-1 transition"
                         >
