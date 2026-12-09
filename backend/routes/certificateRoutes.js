@@ -166,7 +166,19 @@ router.get('/my', authenticateToken, requireRole(['student']), async (req, res) 
  */
 router.get('/download/:certId', async (req, res) => {
   try {
-    await generateCertificatePDF(req.params.certId, res);
+    let baseOrigin = '';
+    const candidate = req.query.origin || req.headers.origin || req.headers.referer || '';
+    if (candidate) {
+      try {
+        const parsed = new URL(String(candidate));
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          baseOrigin = parsed.origin;
+        }
+      } catch {
+        // Fallback to default public frontend URL
+      }
+    }
+    await generateCertificatePDF(req.params.certId, res, baseOrigin);
   } catch (err) {
     console.error('Download certificate PDF error:', err);
     res.status(404).send('Certificate Generation Failed: ' + err.message);

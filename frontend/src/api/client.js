@@ -111,7 +111,13 @@ export const api = {
   issueCertificate: (data) => apiRequest('/certificates/issue', { method: 'POST', body: JSON.stringify(data) }),
   getMyCertificates: () => apiRequest('/certificates/my'),
   verifyCertificatePublic: (certId) => apiRequest(`/certificates/verify/${certId}`),
-  downloadCertificateBlob: (certId) => apiRequest(`/certificates/download/${certId}`),
+  downloadCertificateBlob: (certId) => {
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin?.startsWith('http')
+        ? `?origin=${encodeURIComponent(window.location.origin)}`
+        : '';
+    return apiRequest(`/certificates/download/${certId}${origin}`);
+  },
   getCertificateTemplate: (activityId) => apiRequest(`/certificates/template/${activityId}`),
   updateCertificateTemplate: (activityId, data) =>
     apiRequest(`/certificates/template/${activityId}`, { method: 'PUT', body: JSON.stringify(data) }),

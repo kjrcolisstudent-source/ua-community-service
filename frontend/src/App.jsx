@@ -8,6 +8,7 @@ import { PublicVerifyModal } from './components/PublicVerifyModal';
 import { AuthModal } from './components/AuthModal';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { api } from './api/client';
+import { extractCertificateIdFromQR } from './utils/qrParsers';
 
 // Student Pages
 import { StudentDashboard } from './pages/student/StudentDashboard';
@@ -309,6 +310,15 @@ function AppContent() {
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
   const [verifyCertId, setVerifyCertId] = useState('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  // Auto-open Public Certificate Verification Portal when opened from a Certificate QR link
+  useEffect(() => {
+    const extracted = extractCertificateIdFromQR(window.location.href);
+    if (extracted) {
+      setVerifyCertId(extracted);
+      setVerifyModalOpen(true);
+    }
+  }, []);
 
   // Evaluation Navigation State (from roster to evaluation)
   const [evalTarget, setEvalTarget] = useState({ studentId: null, activityId: null });

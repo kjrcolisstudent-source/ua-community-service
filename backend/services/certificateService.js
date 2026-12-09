@@ -164,26 +164,23 @@ export async function issueCertificateForVolunteer(studentId, activityId, coordi
 /**
  * Builds the PDF binary stream for the Certificate of Completion
  */
-export async function generateCertificatePDF(certificateId, res) {
+export async function generateCertificatePDF(certificateId, res, verifyBaseUrl = '') {
   const cert = await getCertificateDetailsById(certificateId);
 
   if (!cert) {
     throw new Error('Certificate Not Found');
   }
 
-  // Generate QR code for verification
-  // Verification URL can be hit in the web app: /verify-certificate/:certId
-  const verificationPayload = JSON.stringify({
-    system: 'UA-VERIFY',
-    certId: cert.certificate_id,
-    hash: cert.verification_hash.substring(0, 16),
-    issuedTo: cert.student_name,
-    hours: cert.hours_rendered
-  });
+  const rawBase = String(
+    verifyBaseUrl || process.env.FRONTEND_URL || 'https://ua-community-service.vercel.app'
+  ).trim();
+  const cleanBase = rawBase.replace(/\/+$/, '');
+  const verifyUrl = `${cleanBase}/?verify=${encodeURIComponent(cert.certificate_id)}`;
 
-  const qrBuffer = await QRCode.toBuffer(verificationPayload, {
-    margin: 1,
-    width: 140,
+  const qrBuffer = await QRCode.toBuffer(verifyUrl, {
+    errorCorrectionLevel: 'M',
+    margin: 2,
+    width: 220,
     color: {
       dark: '#0B2545',
       light: '#FFFFFF'
@@ -296,28 +293,29 @@ export async function generateCertificatePDF(certificateId, res) {
      .fillColor('#475569')
      .text(`Conducted on ${cert.activity_date} at ${cert.location} with ${cert.hours_rendered} Verified Service Hours rendered.`, 60, 334, { align: 'center', width: width - 120 });
 
-  // Centered Verification QR Code
-  const qrSize = 90;
+  // Centered Verification QR Code (scannable + clickable verification URL)
+  const qrSize = 94;
   const qrX = (width - qrSize) / 2;
-  const qrY = 385;
+  const qrY = 382;
 
   doc.image(qrBuffer, qrX, qrY, { width: qrSize, height: qrSize });
+  doc.link(qrX, qrY, qrSize, qrSize, verifyUrl);
 
   doc.fontSize(7)
      .font('Helvetica-Bold')
      .fillColor('#0B2545')
-     .text('OFFICIAL VERIFICATION QR', 30, qrY + 96, { align: 'center', width: width - 60 });
+     .text('OFFICIAL VERIFICATION QR', 30, qrY + 98, { align: 'center', width: width - 60, lineBreak: false });
 
   doc.fontSize(7)
      .font('Helvetica')
      .fillColor('#64748B')
-     .text(`ID: ${cert.certificate_id}`, 30, qrY + 108, { align: 'center', width: width - 60 });
+     .text(`ID: ${cert.certificate_id}  •  Scan or click QR to verify`, 30, qrY + 109, { align: 'center', width: width - 60, lineBreak: false });
 
-  // Footer Issue & Security Notice
+  // Footer Issue & Security Notice (lineBreak: false prevents spawning an empty page 2)
   doc.fontSize(7)
      .font('Helvetica')
      .fillColor('#94A3B8')
-     .text(`Issued: ${cert.issue_date}  |  Verification Hash: ${cert.verification_hash.substring(0, 32)}...  |  Status: ${cert.status.toUpperCase()}`, 30, height - 38, { align: 'center', width: width - 60 });
+     .text(`Issued: ${cert.issue_date}  |  Verification Hash: ${cert.verification_hash.substring(0, 32)}...  |  Status: ${cert.status.toUpperCase()}`, 30, height - 46, { align: 'center', width: width - 60, lineBreak: false });
 
   doc.end();
 }

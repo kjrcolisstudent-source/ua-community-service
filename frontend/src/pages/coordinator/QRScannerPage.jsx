@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../../api/client';
+import { extractCertificateIdFromQR } from '../../utils/qrParsers';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { 
   ScanLine, 
@@ -126,6 +127,18 @@ export function QRScannerPage() {
     setScanResult(null);
 
     try {
+      const certId = extractCertificateIdFromQR(codeString);
+      if (certId) {
+        const certInfo = await api.verifyCertificatePublic(certId);
+        setScanResult({
+          success: true,
+          isCertificateVerification: true,
+          message: `Certificate ${certInfo.certificateId} is AUTHENTIC & VERIFIED.`,
+          verifiedCert: certInfo
+        });
+        return;
+      }
+
       const res = await api.scanQR(codeString);
       setScanResult(res);
 
@@ -329,7 +342,13 @@ export function QRScannerPage() {
                   <h3 className={`font-black text-sm uppercase tracking-wide ${
                     scanResult.success ? 'text-emerald-950' : scanResult.isDuplicate ? 'text-amber-950' : 'text-red-950'
                   }`}>
-                    {scanResult.success ? 'Attendance Verified' : scanResult.isDuplicate ? 'Duplicate Attendance Warning' : 'Verification Rejected'}
+                    {scanResult.isCertificateVerification
+                      ? 'Certificate Authenticity Verified'
+                      : scanResult.success
+                      ? 'Attendance Verified'
+                      : scanResult.isDuplicate
+                      ? 'Duplicate Attendance Warning'
+                      : 'Verification Rejected'}
                   </h3>
                   <p className={`text-xs mt-0.5 ${
                     scanResult.success ? 'text-emerald-800' : scanResult.isDuplicate ? 'text-amber-800' : 'text-red-800'
@@ -338,6 +357,34 @@ export function QRScannerPage() {
                   </p>
                 </div>
               </div>
+
+              {/* Verified Certificate Details Breakdown */}
+              {scanResult.isCertificateVerification && scanResult.verifiedCert && (
+                <div className="bg-white rounded-xl p-4 border border-emerald-200/80 divide-y divide-slate-100 text-xs shadow-sm">
+                  <div className="py-1.5 flex justify-between items-center">
+                    <span className="text-slate-500 font-medium">Certificate ID:</span>
+                    <span className="font-mono font-bold text-blue-900">{scanResult.verifiedCert.certificateId}</span>
+                  </div>
+                  <div className="py-1.5 flex justify-between items-center">
+                    <span className="text-slate-500 font-medium">Awarded Volunteer:</span>
+                    <span className="font-bold text-slate-900">{scanResult.verifiedCert.studentName}</span>
+                  </div>
+                  <div className="py-1.5 flex justify-between items-center">
+                    <span className="text-slate-500 font-medium">Activity:</span>
+                    <span className="font-bold text-slate-900 text-right max-w-[200px]">{scanResult.verifiedCert.activityName}</span>
+                  </div>
+                  <div className="py-1.5 flex justify-between items-center">
+                    <span className="text-slate-500 font-medium">Verified Hours:</span>
+                    <span className="font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                      {scanResult.verifiedCert.hoursRendered} Hours
+                    </span>
+                  </div>
+                  <div className="py-1.5 flex justify-between items-center">
+                    <span className="text-slate-500 font-medium">Issued Date:</span>
+                    <span className="font-mono text-slate-700 text-[11px]">{scanResult.verifiedCert.issueDate}</span>
+                  </div>
+                </div>
+              )}
 
               {/* Verified Volunteer Details Breakdown */}
               {scanResult.verifiedData && (

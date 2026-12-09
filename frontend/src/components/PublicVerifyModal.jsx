@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
+import { extractCertificateIdFromQR } from '../utils/qrParsers';
 import { 
   Award, 
   X, 
@@ -19,22 +20,34 @@ export function PublicVerifyModal({ initialCertId = '', onClose }) {
   const [verificationResult, setVerificationResult] = useState(null);
   const [error, setError] = useState('');
 
-  const handleVerify = async (e) => {
-    if (e) e.preventDefault();
-    if (!certId.trim()) return;
+  const runVerification = async (rawValue) => {
+    const cleanedId = extractCertificateIdFromQR(rawValue) || String(rawValue || '').trim();
+    if (!cleanedId) return;
 
+    setCertId(cleanedId);
     setLoading(true);
     setError('');
     setVerificationResult(null);
 
     try {
-      const res = await api.verifyCertificatePublic(certId.trim());
+      const res = await api.verifyCertificatePublic(cleanedId);
       setVerificationResult(res);
     } catch (err) {
       setError(err.message || 'No valid University certificate found with this serial code.');
     } finally {
       setLoading(false);
     }
+  };
+
+  useEffect(() => {
+    if (initialCertId && initialCertId.trim()) {
+      runVerification(initialCertId);
+    }
+  }, [initialCertId]);
+
+  const handleVerify = async (e) => {
+    if (e) e.preventDefault();
+    await runVerification(certId);
   };
 
   return (
