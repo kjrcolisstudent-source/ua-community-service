@@ -2,6 +2,7 @@ import express from 'express';
 import { db } from '../db/database.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { logAuditEvent } from '../middleware/audit.js';
+import { generateOutreachEvaluationPDF } from '../services/evaluationPdfService.js';
 
 const router = express.Router();
 
@@ -479,6 +480,43 @@ router.get('/outreach/summary/:activityId', authenticateToken, requireRole(['coo
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to load outreach evaluation summary: ' + err.message });
+  }
+});
+
+/**
+ * GET /api/evaluations/outreach/:evalId/pdf
+ * Download a student/respondent Outreach Evaluation PDF (questions + answers)
+ */
+router.get('/outreach/:evalId/pdf', authenticateToken, requireRole(['coordinator', 'admin', 'student']), async (req, res) => {
+  try {
+    const record = await db.prepare(`
+      SELECT oe.*,
+             u.student_id as student_code,
+             u.course_section,
+             u.email as account_email,
+             act.name as activity_name,
+             act.date as activity_date,
+             act.location
+      FROM outreach_evaluations oe
+      JOIN users u ON oe.evaluator_id = u.id
+      JOIN activities act ON oe.activity_id = act.id
+      WHERE oe.id = ?
+    `).get(req.params.evalId);
+
+    if (!record) {
+      return res.status(404).json({ error: 'Evaluation record not found' });
+    }
+
+    if (req.user.role === 'student' && record.evaluator_id !== req.user.id) {
+      return res.status(403).json({ error: 'Forbidden: You may only download your own evaluation PDF.' });
+    }
+
+    generateOutreachEvaluationPDF(record, res);
+  } catch (err) {
+    console.error('Evaluation PDF download error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Failed to generate evaluation PDF: ' + err.message });
+    }
   }
 });
 

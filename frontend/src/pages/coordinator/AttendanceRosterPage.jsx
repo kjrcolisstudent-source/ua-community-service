@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
+import { saveBlobAsFile } from '../../utils/fileHelpers';
 import { 
   Users, 
   Calendar, 
@@ -12,7 +13,8 @@ import {
   X,
   Send,
   Star,
-  Award
+  Award,
+  Download
 } from 'lucide-react';
 
 export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation }) {
@@ -27,6 +29,21 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
   const [manualNotes, setManualNotes] = useState('');
   const [submittingManual, setSubmittingManual] = useState(false);
   const [issuingForId, setIssuingForId] = useState(null);
+  const [downloadingEvalId, setDownloadingEvalId] = useState(null);
+
+  const handleDownloadEvalPdf = async (v) => {
+    if (!v.outreach_eval_id) return;
+    try {
+      setDownloadingEvalId(v.outreach_eval_id);
+      const blob = await api.downloadOutreachEvaluationPdfBlob(v.outreach_eval_id);
+      const ident = (v.student_code || v.full_name || `eval-${v.outreach_eval_id}`).replace(/[^a-zA-Z0-9_-]+/g, '-');
+      saveBlobAsFile(blob, `Outreach-Evaluation-${ident}.pdf`);
+    } catch (err) {
+      alert('Failed to download Evaluation PDF: ' + err.message);
+    } finally {
+      setDownloadingEvalId(null);
+    }
+  };
 
   const loadActivities = async () => {
     try {
@@ -220,13 +237,25 @@ export function AttendanceRosterPage({ onOpenCertificate, onNavigateToEvaluation
 
                     <td className="py-3.5 px-4">
                       {v.outreach_eval_id ? (
-                        <div>
-                          <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full text-[11px] border border-emerald-200">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>Passed</span>
-                          </span>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full text-[11px] border border-emerald-200">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Passed</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadEvalPdf(v)}
+                              disabled={downloadingEvalId === v.outreach_eval_id}
+                              className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-ua-blue border border-blue-200 rounded-md font-bold text-[10px] inline-flex items-center gap-1 transition disabled:opacity-50"
+                              title="Download Student's Evaluation PDF (Questions & Answers)"
+                            >
+                              <Download className="w-2.5 h-2.5" />
+                              <span>{downloadingEvalId === v.outreach_eval_id ? '...' : 'PDF'}</span>
+                            </button>
+                          </div>
                           {v.outreach_eval_submitted_at && (
-                            <div className="text-[10px] text-slate-400 mt-0.5">
+                            <div className="text-[10px] text-slate-400">
                               {v.outreach_eval_submitted_at.split(' ')[0]}
                             </div>
                           )}

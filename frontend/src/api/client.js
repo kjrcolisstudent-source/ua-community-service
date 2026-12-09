@@ -105,6 +105,7 @@ export const api = {
   getMyOutreachEvaluation: (activityId) => apiRequest(`/evaluations/outreach/my/${activityId}`),
   submitOutreachEvaluation: (data) => apiRequest('/evaluations/outreach', { method: 'POST', body: JSON.stringify(data) }),
   getOutreachEvaluationSummary: (activityId) => apiRequest(`/evaluations/outreach/summary/${activityId}`),
+  downloadOutreachEvaluationPdfBlob: (evalId) => apiRequest(`/evaluations/outreach/${evalId}/pdf`),
 
   // Certificates
   issueCertificate: (data) => apiRequest('/certificates/issue', { method: 'POST', body: JSON.stringify(data) }),

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { saveBlobAsFile } from '../../utils/fileHelpers';
 import confetti from 'canvas-confetti';
 import {
   ClipboardList,
@@ -12,7 +13,8 @@ import {
   MessageSquareQuote,
   Calendar,
   MapPin,
-  Users
+  Users,
+  Download
 } from 'lucide-react';
 
 const OUTREACH_OBJECTIVE =
@@ -71,6 +73,20 @@ export function OutreachEvaluationPage({ defaultActivityId = null, defaultView =
   const [savedRecord, setSavedRecord] = useState(null);
   const [summaryData, setSummaryData] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
+  const [downloadingEvalId, setDownloadingEvalId] = useState(null);
+
+  const handleDownloadEvalPdf = async (evalRecord) => {
+    try {
+      setDownloadingEvalId(evalRecord.id);
+      const blob = await api.downloadOutreachEvaluationPdfBlob(evalRecord.id);
+      const ident = (evalRecord.student_code || evalRecord.evaluator_name || `eval-${evalRecord.id}`).replace(/[^a-zA-Z0-9_-]+/g, '-');
+      saveBlobAsFile(blob, `Outreach-Evaluation-${ident}.pdf`);
+    } catch (err) {
+      alert('Failed to download Evaluation PDF: ' + err.message);
+    } finally {
+      setDownloadingEvalId(null);
+    }
+  };
 
   const loadActivities = async () => {
     try {
@@ -430,6 +446,7 @@ export function OutreachEvaluationPage({ defaultActivityId = null, defaultView =
                             </th>
                           ))}
                           <th className="py-3 px-4 text-right">Mean</th>
+                          <th className="py-3 px-4 text-right">PDF</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -470,6 +487,18 @@ export function OutreachEvaluationPage({ defaultActivityId = null, defaultView =
                                 {Number(r.average_rating).toFixed(2)} / 4.0
                               </span>
                             </td>
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadEvalPdf(r)}
+                                disabled={downloadingEvalId === r.id}
+                                className="px-2.5 py-1 bg-ua-blue hover:bg-blue-900 text-white font-bold text-[10px] rounded-lg inline-flex items-center gap-1 transition disabled:opacity-50"
+                                title="Download full Evaluation Questions & Answers PDF"
+                              >
+                                <Download className="w-3 h-3" />
+                                <span>{downloadingEvalId === r.id ? '...' : 'PDF'}</span>
+                              </button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -504,6 +533,15 @@ export function OutreachEvaluationPage({ defaultActivityId = null, defaultView =
                           <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
                             Avg: {Number(r.average_rating).toFixed(2)} / 4.0
                           </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadEvalPdf(r)}
+                            disabled={downloadingEvalId === r.id}
+                            className="px-2.5 py-1 bg-white hover:bg-blue-50 text-ua-blue border border-blue-200 rounded-lg font-bold text-[10px] inline-flex items-center gap-1 transition disabled:opacity-50"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>{downloadingEvalId === r.id ? 'Generating...' : 'Download PDF'}</span>
+                          </button>
                         </div>
                       </div>
 
