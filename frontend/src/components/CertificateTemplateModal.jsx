@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
-import { SignaturePad } from './SignaturePad';
 import {
   Award,
   X,
@@ -30,25 +29,11 @@ export function CertificateTemplateModal({ activityId, activityName = '', onClos
   const [subtitle, setSubtitle] = useState('This is proudly awarded to');
   const [bodyText, setBodyText] = useState('');
 
-  const [coordName, setCoordName] = useState('');
-  const [coordTitle, setCoordTitle] = useState('Activity Coordinator');
-  const [coordSignature, setCoordSignature] = useState('');
-
-  const [directorName, setDirectorName] = useState('NORBERT JOSEPH S. GARCIA, RSW');
-  const [directorTitle, setDirectorTitle] = useState('Head, Outreach / Charism (CEVSO)');
-  const [directorSignature, setDirectorSignature] = useState('');
-
   const applyConfig = (cfg) => {
     setOfficeName(cfg.office_name || 'COMMUNITY EXTENSION AND VOLUNTEER SERVICES OFFICE (CEVSO)');
     setTitle(cfg.title || 'CERTIFICATE OF COMMENDATION');
     setSubtitle(cfg.subtitle || 'This is proudly awarded to');
     setBodyText(cfg.body_text || '');
-    setCoordName(cfg.coordinator_name || '');
-    setCoordTitle(cfg.coordinator_title || 'Activity Coordinator');
-    setCoordSignature(cfg.coordinator_signature || '');
-    setDirectorName(cfg.director_name || 'NORBERT JOSEPH S. GARCIA, RSW');
-    setDirectorTitle(cfg.director_title || 'Head, Outreach / Charism (CEVSO)');
-    setDirectorSignature(cfg.director_signature || '');
   };
 
   useEffect(() => {
@@ -85,13 +70,7 @@ export function CertificateTemplateModal({ activityId, activityName = '', onClos
         office_name: officeName,
         title,
         subtitle,
-        body_text: bodyText,
-        coordinator_name: coordName,
-        coordinator_title: coordTitle,
-        coordinator_signature: coordSignature,
-        director_name: directorName,
-        director_title: directorTitle,
-        director_signature: directorSignature
+        body_text: bodyText
       });
       setSuccessMsg(res.message || 'Certificate updated!');
       if (onSaved) onSaved(res.config);
@@ -229,50 +208,6 @@ export function CertificateTemplateModal({ activityId, activityName = '', onClos
                 className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-ua-navy focus:bg-white"
                 required
               />
-            </div>
-
-            {/* Signatories */}
-            <div className="space-y-2 pt-2 border-t border-slate-100">
-              <div className="font-bold text-slate-800">Authorized Signatories &amp; Digital Signatures</div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <SignaturePad
-                    label="Signatory 1: Coordinator"
-                    title="Activity Coordinator / Faculty In-Charge"
-                    defaultName={meta.coordinator_name || 'CEVSO Coordinator'}
-                    name={coordName}
-                    onNameChange={setCoordName}
-                    value={coordSignature}
-                    onChange={setCoordSignature}
-                  />
-                  <input
-                    type="text"
-                    value={coordTitle}
-                    onChange={(e) => setCoordTitle(e.target.value)}
-                    placeholder="Title (e.g. Activity Coordinator)"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px]"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <SignaturePad
-                    label="Signatory 2: Head / Director"
-                    title="CEVSO Head / Outreach Office Signatory"
-                    defaultName="NORBERT JOSEPH S. GARCIA, RSW"
-                    name={directorName}
-                    onNameChange={setDirectorName}
-                    value={directorSignature}
-                    onChange={setDirectorSignature}
-                  />
-                  <input
-                    type="text"
-                    value={directorTitle}
-                    onChange={(e) => setDirectorTitle(e.target.value)}
-                    placeholder="Title (e.g. Head, Outreach / Charism)"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px]"
-                  />
-                </div>
-              </div>
             </div>
 
             {/* Footer */}

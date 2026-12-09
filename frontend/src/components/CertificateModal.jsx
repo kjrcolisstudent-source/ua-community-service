@@ -50,12 +50,6 @@ export function CertificateModal({ certificate, onClose }) {
   const certBody =
     cfg.body_text ||
     'In grateful recognition and appreciation of invaluable service, exemplary dedication, and commendable performance rendered in:';
-  const coordName = cfg.coordinator_name || certificate.coordinator_name_override || certificate.coordinator_name || 'CEVSO Coordinator';
-  const coordTitle = cfg.coordinator_title || 'Activity Coordinator';
-  const coordSig = cfg.coordinator_signature || certificate.coordinator_signature;
-  const directorName = cfg.director_name || certificate.director_name_override || 'NORBERT JOSEPH S. GARCIA, RSW';
-  const directorTitle = cfg.director_title || 'Head, Outreach / Charism (CEVSO)';
-  const directorSig = cfg.director_signature || certificate.director_signature;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
@@ -135,33 +129,6 @@ export function CertificateModal({ certificate, onClose }) {
               </div>
             </div>
 
-            {/* Signatories Preview */}
-            <div className="mt-5 pt-3 grid grid-cols-2 gap-6 text-center">
-              <div className="flex flex-col items-center">
-                {coordSig ? (
-                  <img src={coordSig} alt="Coordinator Signature" className="h-10 object-contain mb-1" />
-                ) : (
-                  <div className="h-10" />
-                )}
-                <div className="w-40 border-t border-slate-400 pt-1">
-                  <div className="text-[11px] font-bold text-slate-800 uppercase">{coordName}</div>
-                  <div className="text-[10px] text-slate-500">{coordTitle}</div>
-                </div>
-              </div>
-
-              <div className="flex flex-col items-center">
-                {directorSig ? (
-                  <img src={directorSig} alt="Director Signature" className="h-10 object-contain mb-1" />
-                ) : (
-                  <div className="h-10" />
-                )}
-                <div className="w-40 border-t border-slate-400 pt-1">
-                  <div className="text-[11px] font-bold text-slate-800 uppercase">{directorName}</div>
-                  <div className="text-[10px] text-slate-500">{directorTitle}</div>
-                </div>
-              </div>
-            </div>
-
             {/* Serial & Tamper Seal */}
             <div className="mt-6 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between text-xs text-slate-500 gap-2">
               <div className="flex items-center gap-2">
@@ -187,28 +154,22 @@ export function CertificateModal({ certificate, onClose }) {
           </div>
 
           {/* Action Footer */}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-slate-500">
-              Format: Official PDF document formatted with university header and embedded verification QR.
-            </div>
+          <div className="mt-6 flex items-center justify-end gap-3">
+            <button
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+            >
+              Close
+            </button>
 
-            <div className="flex items-center space-x-3">
-              <button
-                onClick={onClose}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
-              >
-                Close
-              </button>
-
-              <button
-                onClick={handleDownloadPDF}
-                disabled={downloading}
-                className="flex items-center space-x-2 px-4 py-2 text-xs font-bold text-white bg-ua-blue hover:bg-blue-900 rounded-xl shadow-md transition disabled:opacity-50"
-              >
-                <Download className={`w-4 h-4 ${downloading ? 'animate-bounce' : ''}`} />
-                <span>{downloading ? 'Generating PDF...' : 'Download Official PDF'}</span>
-              </button>
-            </div>
+            <button
+              onClick={handleDownloadPDF}
+              disabled={downloading}
+              className="flex items-center space-x-2 px-4 py-2 text-xs font-bold text-white bg-ua-blue hover:bg-blue-900 rounded-xl shadow-md transition disabled:opacity-50"
+            >
+              <Download className={`w-4 h-4 ${downloading ? 'animate-bounce' : ''}`} />
+              <span>{downloading ? 'Generating PDF...' : 'Download Official PDF'}</span>
+            </button>
           </div>
 
         </div>

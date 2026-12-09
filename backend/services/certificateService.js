@@ -56,17 +56,6 @@ export function parseCertificateConfig(rawConfig, fallbackCoordinatorName = '') 
   };
 }
 
-function decodeSignatureDataUrl(dataUrl) {
-  if (!dataUrl || typeof dataUrl !== 'string') return null;
-  const match = dataUrl.match(/^data:image\/(?:png|jpeg|jpg);base64,(.+)$/s);
-  if (!match) return null;
-  try {
-    return Buffer.from(match[1], 'base64');
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Fetches a certificate record enriched with student, activity, and coordinator details.
  */
@@ -307,58 +296,22 @@ export async function generateCertificatePDF(certificateId, res) {
      .fillColor('#475569')
      .text(`Conducted on ${cert.activity_date} at ${cert.location} with ${cert.hours_rendered} Verified Service Hours rendered.`, 60, 334, { align: 'center', width: width - 120 });
 
-  // Signatories & Centered Verification QR Code
-  const qrSize = 86;
+  // Centered Verification QR Code
+  const qrSize = 90;
   const qrX = (width - qrSize) / 2;
-  const qrY = 390;
-
-  const drawSignatory = (boxX, boxW, sigDataUrl, nameText, titleText) => {
-    const sigBuf = decodeSignatureDataUrl(sigDataUrl);
-    if (sigBuf) {
-      try {
-        doc.image(sigBuf, boxX + (boxW - 130) / 2, 396, { fit: [130, 42], align: 'center', valign: 'bottom' });
-      } catch {
-        // Ignore invalid image buffer
-      }
-    }
-    doc.moveTo(boxX + 15, 444).lineTo(boxX + boxW - 15, 444).lineWidth(0.8).strokeColor('#0B2545').stroke();
-    doc.fontSize(9.5).font('Helvetica-Bold').fillColor('#0B2545').text(nameText.toUpperCase(), boxX, 450, {
-      width: boxW,
-      align: 'center'
-    });
-    doc.fontSize(8).font('Helvetica').fillColor('#475569').text(titleText, boxX, 464, {
-      width: boxW,
-      align: 'center'
-    });
-  };
-
-  drawSignatory(
-    60,
-    220,
-    cfg.coordinator_signature || cert.coordinator_signature,
-    cfg.coordinator_name || cert.coordinator_name_override || cert.coordinator_name || 'CEVSO Coordinator',
-    cfg.coordinator_title
-  );
+  const qrY = 385;
 
   doc.image(qrBuffer, qrX, qrY, { width: qrSize, height: qrSize });
 
   doc.fontSize(7)
      .font('Helvetica-Bold')
      .fillColor('#0B2545')
-     .text('OFFICIAL VERIFICATION QR', 30, qrY + 90, { align: 'center', width: width - 60 });
+     .text('OFFICIAL VERIFICATION QR', 30, qrY + 96, { align: 'center', width: width - 60 });
 
   doc.fontSize(7)
      .font('Helvetica')
      .fillColor('#64748B')
-     .text(`ID: ${cert.certificate_id}`, 30, qrY + 101, { align: 'center', width: width - 60 });
-
-  drawSignatory(
-    width - 280,
-    220,
-    cfg.director_signature || cert.director_signature,
-    cfg.director_name || cert.director_name_override || DEFAULT_CERTIFICATE_CONFIG.director_name,
-    cfg.director_title
-  );
+     .text(`ID: ${cert.certificate_id}`, 30, qrY + 108, { align: 'center', width: width - 60 });
 
   // Footer Issue & Security Notice
   doc.fontSize(7)
